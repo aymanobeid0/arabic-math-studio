@@ -1,0 +1,141 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+@layer base {
+  body {
+    font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+  }
+}
+
+.font-arabic {
+  font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+}
+
+.font-exam {
+  font-family: 'Amiri', 'IBM Plex Sans Arabic', serif;
+}
+
+.font-mono {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+/* A4 Paper Canvas */
+.a4-paper {
+  width: 210mm;
+  min-height: 297mm;
+  padding: 11mm 14mm;
+  background-color: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
+  border: 1px solid #cbd5e1;
+}
+
+.a4-paper.density-compact {
+  padding: 11mm 14mm;
+}
+
+.a4-paper.density-normal {
+  padding: 14mm 16mm;
+}
+
+.a4-paper.density-relaxed {
+  padding: 18mm 20mm;
+}
+
+/* RTL Math Styling (Native MathML Core) */
+.math-rtl {
+  direction: rtl;
+  unicode-bidi: isolate;
+}
+
+.arabic-mathml {
+  direction: rtl;
+  font-family: 'Amiri', 'IBM Plex Sans Arabic', 'Cambria Math', serif;
+  font-size: 1.12em;
+  line-height: 1.45;
+}
+
+.arabic-mathml[display="block"] {
+  display: block;
+  margin: 0.25rem auto;
+}
+
+.arabic-mathml mi {
+  font-style: normal;
+}
+
+.arabic-mathml mo.rtl-mirror {
+  display: inline-block;
+  transform: scaleX(-1);
+}
+
+/* Latin Math Mode */
+.math-ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.math-ltr .katex {
+  direction: ltr;
+  font-size: 1.05em;
+}
+
+/* Question Card Break Protection */
+.question-card {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+/* Print Rules */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-container {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .a4-paper {
+    width: 100% !important;
+    min-height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  .question-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border-color: transparent !important;
+  }
+
+  .page-break-print {
+    break-after: page;
+    page-break-after: always;
+    height: 0;
+    margin: 0;
+    padding: 0;
+  }
+}
