@@ -5,6 +5,14 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   clearScreen: false,
+  build: {
+    rollupOptions: {
+      input: {
+        main: 'index.html',
+        wordAddin: 'word-addin.html',
+      },
+    },
+  },
   server: {
     host: '127.0.0.1',
     port: 5174,

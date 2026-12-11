@@ -23,23 +23,11 @@
 .a4-paper {
   width: 210mm;
   min-height: 297mm;
-  padding: 11mm 14mm;
+  padding: 8mm 8mm;
   background-color: #ffffff;
   color: #0f172a;
   box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
   border: 1px solid #cbd5e1;
-}
-
-.a4-paper.density-compact {
-  padding: 11mm 14mm;
-}
-
-.a4-paper.density-normal {
-  padding: 14mm 16mm;
-}
-
-.a4-paper.density-relaxed {
-  padding: 18mm 20mm;
 }
 
 /* RTL Math Styling (Native MathML Core) */
@@ -50,7 +38,7 @@
 
 .arabic-mathml {
   direction: rtl;
-  font-family: 'Amiri', 'IBM Plex Sans Arabic', 'Cambria Math', serif;
+  font-family: 'Cambria Math', 'STIX Two Math', 'Noto Sans Math', 'Latin Modern Math', math, 'Amiri', 'IBM Plex Sans Arabic', serif;
   font-size: 1.12em;
   line-height: 1.45;
 }
@@ -60,7 +48,10 @@
   margin: 0.25rem auto;
 }
 
-.arabic-mathml mi {
+.arabic-mathml mi,
+.arabic-mathml mn,
+.arabic-mathml mtext {
+  font-family: 'Amiri', 'IBM Plex Sans Arabic', serif;
   font-style: normal;
 }
 
@@ -90,7 +81,13 @@
 @media print {
   @page {
     size: A4;
-    margin: 12mm;
+    margin: 12mm 12mm 16mm 12mm;
+    @bottom-center {
+      content: "صفحة " counter(page) " من " counter(pages);
+      font-family: 'IBM Plex Sans Arabic', system-ui, sans-serif;
+      font-size: 9.5pt;
+      color: #475569;
+    }
   }
 
   html,

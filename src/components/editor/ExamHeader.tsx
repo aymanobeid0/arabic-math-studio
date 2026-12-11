@@ -3,8 +3,10 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
+  ImagePlus,
   Plus,
   Trash2,
+  X,
 } from 'lucide-react';
 import { formatNumber } from '../../engines/math/rtlMapper';
 import {
@@ -54,6 +56,7 @@ export const ExamHeader: React.FC = () => {
   const header = useExamStore((s) => s.document.header);
   const questions = useExamStore((s) => s.document.questions);
   const numeralSystem = useExamStore((s) => s.document.settings.numeralSystem);
+  const viewMode = useExamStore((s) => s.viewMode);
 
   const updateHeader = useExamStore((s) => s.updateHeader);
   const setHeaderColumnCount = useExamStore((s) => s.setHeaderColumnCount);
@@ -74,10 +77,23 @@ export const ExamHeader: React.FC = () => {
     col.lines.some((line) => line.isTotalScore),
   );
 
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        updateHeader({ logoDataUrl: reader.result, logoHeightPx: 46 });
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
   return (
-    <div className="mb-6 border-b-2 border-slate-900 pb-4">
-      {/* Header Customization Bar (screen only) */}
-      <div className="no-print mb-2 flex flex-wrap items-center justify-between gap-2 border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-700">
+    <div className="group/hdr mb-5 border-b-2 border-slate-900 pb-3">
+      {/* Header Customization Bar (screen only, shown on hover) */}
+      <div className="no-print mb-2 flex flex-wrap items-center justify-between gap-2 border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-700 opacity-0 transition group-hover/hdr:opacity-100 focus-within:opacity-100">
         <div className="flex items-center gap-1.5">
           <span className="font-semibold text-slate-600">
             أقسام الترويسة (الأعمدة):
@@ -124,8 +140,47 @@ export const ExamHeader: React.FC = () => {
             />
             <span>شريط اسم الطالب</span>
           </label>
+          <label className="inline-flex cursor-pointer items-center gap-1 border border-slate-300 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:border-blue-600 hover:text-blue-700">
+            <ImagePlus className="h-3 w-3" />
+            <span>{header.logoDataUrl ? 'تغيير الشعار' : 'إدراج شعار'}</span>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={handleLogoUpload}
+              className="hidden"
+            />
+          </label>
+          {header.logoDataUrl && (
+            <button
+              type="button"
+              onClick={() => updateHeader({ logoDataUrl: undefined })}
+              className="inline-flex items-center gap-0.5 border border-rose-200 bg-white px-1.5 py-0.5 text-rose-600 hover:bg-rose-50"
+            >
+              <X className="h-3 w-3" />
+              <span>إزالة الشعار</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Centered Logo (when provided) */}
+      {header.logoDataUrl && (
+        <div className="mb-2 flex justify-center">
+          <img
+            src={header.logoDataUrl}
+            alt="شعار المؤسسة التعليمية"
+            style={{ height: `${header.logoHeightPx ?? 46}px` }}
+            className="w-auto object-contain"
+          />
+        </div>
+      )}
+
+      {/* Answer Key Banner (when active) */}
+      {viewMode === 'answer-key' && (
+        <div className="mb-2 border-2 border-rose-700 bg-rose-50 px-3 py-1 text-center text-sm font-bold text-rose-800 print:bg-rose-50">
+          نموذج الإجابة
+        </div>
+      )}
 
       {/* Dynamic Multi-Column Header Grid */}
       <div
@@ -199,8 +254,8 @@ export const ExamHeader: React.FC = () => {
                     key={line.id}
                     className={`group/hline flex min-w-0 items-center gap-1 ${ALIGN_FLEX_CLASS[col.align]}`}
                   >
-                    <input
-                      type="text"
+                    <textarea
+                      rows={Math.max(1, Math.ceil(line.text.length / 24))}
                       value={line.text}
                       onChange={(e) =>
                         updateHeaderLine(col.id, line.id, {
@@ -208,7 +263,7 @@ export const ExamHeader: React.FC = () => {
                         })
                       }
                       placeholder="اكتب نصاً..."
-                      className={`no-print min-w-0 flex-1 bg-transparent px-0.5 py-0.5 focus:bg-blue-50/50 focus:outline-none ${sizeClass} ${alignClass} ${boldClass}`}
+                      className={`no-print min-w-0 flex-1 resize-none overflow-hidden bg-transparent px-0.5 py-0.5 leading-snug focus:bg-blue-50/50 focus:outline-none ${sizeClass} ${alignClass} ${boldClass}`}
                     />
 
                     {line.isTotalScore ? (

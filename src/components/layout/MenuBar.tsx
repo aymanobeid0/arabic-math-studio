@@ -2,6 +2,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { exportExamToDocx } from '../../engines/export/docxExporter';
 import { triggerPrint } from '../../engines/export/printCss';
+import { createStarterScene } from '../../engines/geometry/scene';
+import {
+  EXAM_PRESETS,
+} from '../../engines/presets/examPresets';
 import {
   openExamDocument,
   saveExamDocument,
@@ -27,16 +31,23 @@ export const MenuBar: React.FC = () => {
   const doc = useExamStore((s) => s.document);
   const selectedQuestionId = useExamStore((s) => s.selectedQuestionId);
   const activeSidebarTab = useExamStore((s) => s.activeSidebarTab);
+  const viewMode = useExamStore((s) => s.viewMode);
+  const toggleViewMode = useExamStore((s) => s.toggleViewMode);
 
   const newBlankExam = useExamStore((s) => s.newBlankExam);
+  const applyExamPreset = useExamStore((s) => s.applyExamPreset);
   const resetSample = useExamStore((s) => s.resetSample);
   const loadDocument = useExamStore((s) => s.loadDocument);
   const insertPageBlock = useExamStore((s) => s.insertPageBlock);
   const addBlock = useExamStore((s) => s.addBlock);
   const toggleNotationMode = useExamStore((s) => s.toggleNotationMode);
+  const toggleMcqAlphabet = useExamStore((s) => s.toggleMcqAlphabet);
   const toggleNumeralSystem = useExamStore((s) => s.toggleNumeralSystem);
+  const toggleMathNumeralSystem = useExamStore((s) => s.toggleMathNumeralSystem);
   const updateSettings = useExamStore((s) => s.updateSettings);
   const setActiveSidebarTab = useExamStore((s) => s.setActiveSidebarTab);
+  const openGeometryEditor = useExamStore((s) => s.openGeometryEditor);
+  const openEquationEditor = useExamStore((s) => s.openEquationEditor);
 
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
   const [activeModal, setActiveModal] = useState<ModalKind>(null);
@@ -53,7 +64,14 @@ export const MenuBar: React.FC = () => {
       const saved = await saveExamDocument(doc);
       if (saved) showToast('تم حفظ ملف الامتحان (.amath)');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'تعذر حفظ الملف');
+      console.error('Save .amath error:', err);
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'string' && err.trim()
+            ? err
+            : 'تعذر حفظ الملف';
+      showToast(msg);
     }
   }, [doc, showToast]);
 
@@ -74,12 +92,27 @@ export const MenuBar: React.FC = () => {
 
   const handleExportWord = useCallback(async () => {
     try {
-      const saved = await exportExamToDocx(doc);
-      if (saved) showToast('تم تصدير ملف Word (.docx)');
+      const saved = await exportExamToDocx(doc, {
+        answerKey: viewMode === 'answer-key',
+      });
+      if (saved) {
+        showToast(
+          viewMode === 'answer-key'
+            ? 'تم تصدير نموذج الإجابة (.docx)'
+            : 'تم تصدير ملف Word (.docx)',
+        );
+      }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'فشل تصدير ملف Word');
+      console.error('Export Word (.docx) error:', err);
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'string' && err.trim()
+            ? err
+            : 'فشل تصدير ملف Word';
+      showToast(msg);
     }
-  }, [doc, showToast]);
+  }, [doc, showToast, viewMode]);
 
   const handleInsertBlock = (type: ContentBlock['type']) => {
     let targetId: string | undefined =
@@ -98,12 +131,7 @@ export const MenuBar: React.FC = () => {
         text: 'نص توضيحي إضافي للسؤال...',
       });
     } else if (type === 'math') {
-      addBlock(targetId, {
-        id: createId('blk'),
-        type: 'math',
-        display: 'block',
-        latex: '\\frac{a}{b} + \\sqrt{x}',
-      });
+      openEquationEditor({ kind: 'new-math-block', questionId: targetId });
     } else if (type === 'graph') {
       addBlock(targetId, {
         id: createId('blk'),
@@ -118,15 +146,13 @@ export const MenuBar: React.FC = () => {
         caption: 'تمثيل بياني للدالة',
       });
     } else {
+      const blkId = createId('blk');
       addBlock(targetId, {
-        id: createId('blk'),
+        id: blkId,
         type: 'geometry',
-        template: 'right-triangle',
-        params: { a: 6, b: 8 },
-        showDimensions: true,
-        showAngles: true,
-        caption: 'شكل هندسي',
+        scene: createStarterScene('right-triangle', doc.settings.notationMode),
       });
+      openGeometryEditor({ questionId: targetId, blockId: blkId });
     }
   };
 
@@ -227,6 +253,15 @@ export const MenuBar: React.FC = () => {
             showToast('تمت استعادة النموذج التجريبي');
           },
         },
+        { id: 'div-f3', divider: true },
+        ...EXAM_PRESETS.map((preset) => ({
+          id: `preset-${preset.id}`,
+          label: `قالب: ${preset.label}`,
+          action: () => {
+            applyExamPreset(preset.id);
+            showToast(`تم تحميل: ${preset.label}`);
+          },
+        })),
       ],
     },
     {
@@ -244,9 +279,24 @@ export const MenuBar: React.FC = () => {
           action: () => insertPageBlock('mcq'),
         },
         {
+          id: 'q-mcq-group',
+          label: 'جدول اختيار متعدد (مجموعة فقرات)',
+          action: () => insertPageBlock('mcq-group'),
+        },
+        {
           id: 'q-tf',
           label: 'سؤال صح أم خطأ',
           action: () => insertPageBlock('true-false'),
+        },
+        {
+          id: 'q-matching',
+          label: 'سؤال مزاوجة / توصيل',
+          action: () => insertPageBlock('matching'),
+        },
+        {
+          id: 'q-fill-blank',
+          label: 'سؤال أكمل الفراغ',
+          action: () => insertPageBlock('fill-blank'),
         },
         {
           id: 'q-two-col',
@@ -258,6 +308,16 @@ export const MenuBar: React.FC = () => {
           id: 'blk-header',
           label: 'ترويسة امتحان',
           action: () => insertPageBlock('exam-header'),
+        },
+        {
+          id: 'blk-grading',
+          label: 'جدول رصد الدرجات والتوقيعات',
+          action: () => insertPageBlock('grading-table'),
+        },
+        {
+          id: 'blk-custom-table',
+          label: 'جدول مخصص (أسطر × أعمدة)',
+          action: () => insertPageBlock('custom-table'),
         },
         {
           id: 'blk-sec',
@@ -310,12 +370,29 @@ export const MenuBar: React.FC = () => {
           action: () => toggleNotationMode(),
         },
         {
+          id: 'mcq-alpha',
+          label:
+            (doc.settings.mcqAlphabet ?? doc.settings.notationMode) === 'arabic'
+              ? 'حروف الخيارات: التبديل إلى (A, B, C)'
+              : 'حروف الخيارات: التبديل إلى (أ، ب، ج)',
+          action: () => toggleMcqAlphabet(),
+        },
+        {
           id: 'numerals',
           label:
             doc.settings.numeralSystem === 'eastern'
-              ? 'التبديل إلى الأرقام (0123)'
-              : 'التبديل إلى الأرقام الهندية (٠١٢٣)',
+              ? 'أرقام النص: التبديل إلى (0123)'
+              : 'أرقام النص: التبديل إلى (٠١٢٣)',
           action: () => toggleNumeralSystem(),
+        },
+        {
+          id: 'math-numerals',
+          label:
+            (doc.settings.mathNumeralSystem ?? doc.settings.numeralSystem) ===
+            'eastern'
+              ? 'أرقام المعادلات: التبديل إلى (0123)'
+              : 'أرقام المعادلات: التبديل إلى (٠١٢٣)',
+          action: () => toggleMathNumeralSystem(),
         },
         { id: 'div-fmt1', divider: true },
         {
@@ -390,6 +467,13 @@ export const MenuBar: React.FC = () => {
           label: 'بنك أسئلتي',
           checked: activeSidebarTab === 'bank',
           action: () => setActiveSidebarTab('bank'),
+        },
+        { id: 'div-v1', divider: true },
+        {
+          id: 'answer-key-mode',
+          label: 'وضع نموذج الإجابة',
+          checked: viewMode === 'answer-key',
+          action: () => toggleViewMode(),
         },
       ],
     },

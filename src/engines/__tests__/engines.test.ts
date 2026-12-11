@@ -1,11 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { formatMcqLabel } from '../export/docxExporter';
+import { latexToMath } from 'docx/math';
+import { buildExamDocxBytes, formatMcqLabel } from '../export/docxExporter';
 import {
-  GEOMETRY_TEMPLATES,
+  buildArabicMathSvg,
+  decodeMathAltText,
+  encodeMathAltText,
+} from '../export/mathImageRenderer';
+import {
+  GEOMETRY_STARTERS,
+  createStarterScene,
   generateGeometrySvg,
+  mergeStarterIntoScene,
 } from '../geometry/templates';
 import { normalizeArabicExpression } from '../graph/exprNormalizer';
 import { generateGraphSvg } from '../graph/plotSvg';
+import {
+  EXAM_PRESETS,
+  createExamFromPreset,
+} from '../presets/examPresets';
+import {
+  extractEquationStructures,
+  replaceStructureSpan,
+} from '../math/equationStructures';
+import {
+  detectPlainMathSuggestion,
+  hasInlineMath,
+  inlineMathToPlainText,
+  normalizePlainMathInput,
+  parseInlineMath,
+  serializeInlineMath,
+} from '../math/inlineMath';
 import { renderMathToHtml } from '../math/mathRenderer';
 import {
   formatNumber,
@@ -21,10 +45,11 @@ import {
   isGradedQuestion,
   useExamStore,
 } from '../../store/useExamStore';
-import type {
-  GeometryBlock,
-  GraphBlock,
-  PageBlockPreset,
+import {
+  resolvePageMarginsMm,
+  type GeometryBlock,
+  type GraphBlock,
+  type PageBlockPreset,
 } from '../../types/exam';
 
 describe('rtlMapper', () => {
@@ -181,97 +206,92 @@ describe('plotSvg', () => {
   });
 });
 
-describe('geometry templates', () => {
-  it('renders valid SVG for all 6 geometry templates and localizes vertex labels', () => {
-    expect(GEOMETRY_TEMPLATES).toHaveLength(6);
+describe('freeform geometry studio', () => {
+  it('renders valid SVG for all 15 starter shapes across 2D, 3D solids, and coordinate plane', () => {
+    expect(GEOMETRY_STARTERS).toHaveLength(15);
 
-    for (const tpl of GEOMETRY_TEMPLATES) {
+    for (const starter of GEOMETRY_STARTERS) {
+      const scene = createStarterScene(starter.id, 'arabic');
       const block: GeometryBlock = {
-        id: `geom_${tpl.id}`,
+        id: `geom_${starter.id}`,
         type: 'geometry',
-        template: tpl.id,
-        params: { ...tpl.defaultParams },
-        showDimensions: true,
-        showAngles: true,
+        scene,
       };
 
       const svgAr = generateGeometrySvg(block, 'arabic', 'eastern');
       expect(svgAr).toContain('<svg');
+      expect(svgAr).toContain('viewBox="');
       expect(svgAr).toContain('</svg>');
 
-      const svgLat = generateGeometrySvg(block, 'latin', 'western');
+      const svgLat = generateGeometrySvg(
+        {
+          id: `geom_lat_${starter.id}`,
+          type: 'geometry',
+          scene: createStarterScene(starter.id, 'latin'),
+        },
+        'latin',
+        'western',
+      );
       expect(svgLat).toContain('<svg');
       expect(svgLat).toContain('</svg>');
 
-      if (tpl.id === 'right-triangle') {
-        expect(svgAr).toContain('>أ<');
-        expect(svgAr).toContain('>ب<');
-        expect(svgLat).toContain('>A<');
-        expect(svgLat).toContain('>B<');
+      if (starter.category === '3d') {
+        expect(svgAr).toContain('stroke-dasharray=');
+      }
+      if (starter.id === 'coordinate-plane') {
+        expect(svgAr).toContain('marker-end="url(#arr-end-');
+        expect(svgAr).toContain('>س<');
+        expect(svgAr).toContain('>ص<');
       }
     }
   });
 
-  it('supports custom vertex labels, hiding labels, custom dimensions, and per-angle symbol kinds', () => {
-    const customBlock: GeometryBlock = {
-      id: 'geom_custom',
-      type: 'geometry',
-      template: 'right-triangle',
-      params: { a: 6, b: 8 },
-      showDimensions: true,
-      showAngles: true,
-      showLabels: true,
-      customLabels: { A: 'س', B: 'ص', C: '' },
-      widthPx: 480,
-      heightPx: 320,
-      angleMarks: [
-        { vertex: 'B', enabled: true, kind: 'right', label: '' },
-        { vertex: 'A', enabled: true, kind: 'sector', label: 'هـ' },
-        { vertex: 'C', enabled: false, kind: 'acute' },
-      ],
-    };
+  it('keeps segment & angle labels completely independent from vertex coordinates and supports merging shapes', () => {
+    const scene = createStarterScene('right-triangle', 'arabic');
+    // Move vertex A drastically without changing any label text
+    scene.points[0] = { ...scene.points[0], x: 120, y: 40 };
+    const seg = scene.elements.find((e) => e.type === 'segment');
+    if (seg && seg.type === 'segment') {
+      seg.label = '2س + 3';
+    }
 
-    const svgCustom = generateGeometrySvg(customBlock, 'arabic', 'eastern');
-    expect(svgCustom).toContain('viewBox="0 0 480 320" width="480" height="320"');
-    expect(svgCustom).toContain('>س<');
-    expect(svgCustom).toContain('>ص<');
-    expect(svgCustom).not.toContain('>أ<');
-    expect(svgCustom).not.toContain('>ب<');
-    expect(svgCustom).not.toContain('>ج<');
-    expect(svgCustom).toContain('data-angle-kind="right"');
-    expect(svgCustom).toContain('data-angle-kind="sector"');
-    expect(svgCustom).toContain('>هـ<');
-    expect(svgCustom).not.toContain('data-angle-kind="acute"');
+    const combined = mergeStarterIntoScene(scene, 'cube', 'arabic');
+    expect(combined.points.length).toBeGreaterThan(scene.points.length);
 
-    // Obtuse double arc test
-    const obtuseBlock: GeometryBlock = {
-      id: 'geom_obtuse',
-      type: 'geometry',
-      template: 'isosceles-triangle',
-      params: { base: 10, height: 3 },
-      showDimensions: false,
-      showAngles: true,
-      showLabels: false,
-      angleMarks: [
-        { vertex: 'A', enabled: true, kind: 'obtuse', label: '١١٨°' },
-        { vertex: 'B', enabled: true, kind: 'acute' },
-        { vertex: 'C', enabled: false, kind: 'acute' },
-      ],
-    };
-
-    const svgObtuse = generateGeometrySvg(obtuseBlock, 'arabic', 'eastern');
-    expect(svgObtuse).not.toContain('>أ<');
-    expect(svgObtuse).toContain('data-angle-kind="obtuse"');
-    expect(svgObtuse).toContain('data-angle-kind="acute"');
-    expect(svgObtuse).toContain('>١١٨°<');
-
-    // Turning off showAngles omits all angle markers
-    const noAnglesSvg = generateGeometrySvg(
-      { ...obtuseBlock, showAngles: false },
+    const svg = generateGeometrySvg(
+      {
+        id: 'geom_free',
+        type: 'geometry',
+        scene: combined,
+        widthPx: 320,
+        heightPx: 210,
+      },
       'arabic',
       'eastern',
     );
-    expect(noAnglesSvg).not.toContain('data-angle-kind=');
+    expect(svg).toContain('width="320"');
+    const vbMatch = svg.match(/viewBox="[^"]+\s+(\d+)\s+(\d+)"/);
+    expect(vbMatch).not.toBeNull();
+    const expectedH = Math.max(40, Math.round((320 * Number(vbMatch![2])) / Number(vbMatch![1])));
+    expect(svg).toContain(`height="${expectedH}"`);
+    expect(svg).toContain('٢س + ٣');
+    expect(svg).toContain('120.0');
+  });
+
+  it('falls back cleanly when given a legacy GeometryBlock without scene', () => {
+    const legacyBlock: GeometryBlock = {
+      id: 'geom_legacy',
+      type: 'geometry',
+      template: 'isosceles-triangle',
+      params: { base: 10, height: 6 },
+      showDimensions: true,
+      showAngles: true,
+    };
+
+    const svg = generateGeometrySvg(legacyBlock, 'arabic', 'eastern');
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('>أ<');
+    expect(svg).toContain('</svg>');
   });
 });
 
@@ -295,12 +315,16 @@ describe('fileAdapter', () => {
 });
 
 describe('Page Builder blocks & store actions', () => {
-  it('creates all 7 page block presets and distinguishes graded questions', () => {
+  it('creates all page block presets and distinguishes graded questions', () => {
     const presets: PageBlockPreset[] = [
       'essay',
       'mcq',
+      'mcq-group',
       'true-false',
+      'matching',
+      'fill-blank',
       'two-column-geometry',
+      'grading-table',
       'section-header',
       'instructions',
       'page-break',
@@ -312,7 +336,8 @@ describe('Page Builder blocks & store actions', () => {
       if (
         preset === 'section-header' ||
         preset === 'instructions' ||
-        preset === 'page-break'
+        preset === 'page-break' ||
+        preset === 'grading-table'
       ) {
         expect(isGradedQuestion(blk.type)).toBe(false);
         expect(blk.points).toBe(0);
@@ -424,9 +449,9 @@ describe('Customizable Header Columns', () => {
     expect(first.headerColumns).toHaveLength(1);
 
     // Resize clamping
-    store.updateQuestionSize(first.id, { widthPercent: 20, minHeightPx: 900 });
+    store.updateQuestionSize(first.id, { widthPercent: 10, minHeightPx: 900 });
     first = useExamStore.getState().document.questions[0];
-    expect(first.widthPercent).toBe(35);
+    expect(first.widthPercent).toBe(20);
     expect(first.minHeightPx).toBe(600);
 
     store.updateQuestionSize(first.id, { widthPercent: 100, minHeightPx: 0 });
@@ -435,5 +460,642 @@ describe('Customizable Header Columns', () => {
     expect(first.minHeightPx).toBeUndefined();
 
     store.resetSample();
+  });
+});
+
+describe('Phase 1: Inline Math & Decoupled Notation', () => {
+  it('parses multiple inline $...$ formulas, escaped \\$, and unmatched single $', () => {
+    const input = 'إذا كان $f(x) = x^2 + 1$ فما قيمة $f(3)$؟ السعر \\$50 فقط $ غير مغلق';
+    const segments = parseInlineMath(input);
+    expect(segments).toEqual([
+      { kind: 'text', value: 'إذا كان ' },
+      { kind: 'math', value: 'f(x) = x^2 + 1' },
+      { kind: 'text', value: ' فما قيمة ' },
+      { kind: 'math', value: 'f(3)' },
+      { kind: 'text', value: '؟ السعر $50 فقط $ غير مغلق' },
+    ]);
+    expect(hasInlineMath(input)).toBe(true);
+    expect(hasInlineMath('نص عادي بدون معادلات')).toBe(false);
+  });
+
+  it('converts mixed inline math text for DOCX with independent text/math numerals', () => {
+    const result = inlineMathToPlainText(
+      'السؤال 1: حل المعادلة $x^2 - 4 = 0$',
+      'latin',
+      'western',
+      'eastern',
+    );
+    expect(result).toContain('١');
+    expect(result).toContain('x² - 4 = 0');
+  });
+
+  it('supports decoupled MCQ alphabet regardless of math notationMode', () => {
+    expect(formatMcqLabel(0, 'alpha', 'latin', 'western', 'arabic')).toBe('أ');
+    expect(formatMcqLabel(2, 'alpha', 'latin', 'western', 'arabic')).toBe('ج');
+    expect(formatMcqLabel(0, 'alpha', 'arabic', 'eastern', 'latin')).toBe('A');
+  });
+});
+
+describe('Phase 2: Answer Key Mode & Store Actions', () => {
+  it('toggles viewMode and manages MCQ, T/F, and essay model answers', () => {
+    const store = useExamStore.getState();
+    store.resetSample();
+    expect(useExamStore.getState().viewMode).toBe('student');
+
+    store.toggleViewMode();
+    expect(useExamStore.getState().viewMode).toBe('answer-key');
+
+    // Insert an MCQ question and set correct option
+    store.insertPageBlock('mcq');
+    let mcqQ = useExamStore
+      .getState()
+      .document.questions.find((q) => q.type === 'mcq');
+    expect(mcqQ).toBeDefined();
+    const firstOptId = mcqQ!.mcqOptions![0].id;
+    store.setMcqCorrectOption(mcqQ!.id, firstOptId);
+    mcqQ = useExamStore
+      .getState()
+      .document.questions.find((q) => q.id === mcqQ!.id);
+    expect(mcqQ!.mcqOptions![0].isCorrect).toBe(true);
+    expect(mcqQ!.mcqOptions![1].isCorrect).toBe(false);
+
+    // Insert True/False and set answer
+    store.insertPageBlock('true-false');
+    let tfQ = useExamStore
+      .getState()
+      .document.questions.find((q) => q.type === 'true-false');
+    expect(tfQ).toBeDefined();
+    const tfItemId = tfQ!.trueFalseItems![0].id;
+    store.setTrueFalseAnswer(tfQ!.id, tfItemId, true);
+    tfQ = useExamStore
+      .getState()
+      .document.questions.find((q) => q.id === tfQ!.id);
+    expect(tfQ!.trueFalseItems![0].correctAnswer).toBe(true);
+
+    // Update essay model answer
+    const essayQ = useExamStore
+      .getState()
+      .document.questions.find((q) => q.type === 'essay');
+    expect(essayQ).toBeDefined();
+    store.updateQuestionModelAnswer(essayQ!.id, 'الحل: $x = 3$');
+    const updatedEssay = useExamStore
+      .getState()
+      .document.questions.find((q) => q.id === essayQ!.id);
+    expect(updatedEssay!.modelAnswer).toBe('الحل: $x = 3$');
+
+    store.setViewMode('student');
+    store.resetSample();
+  });
+});
+
+describe('Phase 3: Grouped MCQ, Matching, Fill-Blank & True/False Styles', () => {
+  it('creates mcq-group, matching, and fill-blank as graded questions and supports CRUD', () => {
+    const mcqGroup = createPageBlock('mcq-group');
+    const matching = createPageBlock('matching');
+    const fillBlank = createPageBlock('fill-blank');
+
+    expect(isGradedQuestion(mcqGroup.type)).toBe(true);
+    expect(isGradedQuestion(matching.type)).toBe(true);
+    expect(isGradedQuestion(fillBlank.type)).toBe(true);
+    expect(mcqGroup.mcqGroupItems!.length).toBeGreaterThanOrEqual(2);
+    expect(matching.matchingItems!.length).toBeGreaterThanOrEqual(2);
+    expect(fillBlank.fillBlankItems!.length).toBeGreaterThanOrEqual(2);
+
+    const store = useExamStore.getState();
+    store.resetSample();
+    store.insertPageBlock('mcq-group');
+    const insertedGroup = useExamStore
+      .getState()
+      .document.questions.find((q) => q.type === 'mcq-group')!;
+    const beforeCount = insertedGroup.mcqGroupItems!.length;
+    store.addMcqGroupItem(insertedGroup.id);
+    const afterGroup = useExamStore
+      .getState()
+      .document.questions.find((q) => q.id === insertedGroup.id)!;
+    expect(afterGroup.mcqGroupItems!.length).toBe(beforeCount + 1);
+
+    const lastItem = afterGroup.mcqGroupItems![afterGroup.mcqGroupItems!.length - 1];
+    store.setMcqGroupCorrectOption(insertedGroup.id, lastItem.id, lastItem.options[0].id);
+    const updatedGroup = useExamStore
+      .getState()
+      .document.questions.find((q) => q.id === insertedGroup.id)!;
+    expect(
+      updatedGroup.mcqGroupItems![updatedGroup.mcqGroupItems!.length - 1].options[0]
+        .isCorrect,
+    ).toBe(true);
+
+    store.resetSample();
+  });
+});
+
+describe('Phase 4: Grading Table, Presets, Geometry Expansion & Graph Arrows', () => {
+  it('renders valid SVG for all 15 starter shapes including 3D solids', () => {
+    expect(GEOMETRY_STARTERS.length).toBe(15);
+    for (const starter of GEOMETRY_STARTERS) {
+      const svg = generateGeometrySvg(
+        {
+          id: `geom_${starter.id}`,
+          type: 'geometry',
+          scene: createStarterScene(starter.id, 'arabic'),
+        },
+        'arabic',
+        'eastern',
+      );
+      expect(svg).toContain('<svg');
+      expect(svg).toContain('</svg>');
+    }
+  });
+
+  it('adds end-behavior curve arrows when showEndArrows is enabled', () => {
+    const res = generateGraphSvg(
+      {
+        id: 'g_arrows',
+        type: 'graph',
+        expression: 'x^2 - 4',
+        xMin: -4,
+        xMax: 4,
+        yMin: -5,
+        yMax: 5,
+        showGrid: true,
+        showIntercepts: false,
+        showEndArrows: true,
+      },
+      'latin',
+      'western',
+    );
+    expect(res.svg).toContain('id="curve-arrow"');
+    expect(res.svg).toContain('marker-end="url(#curve-arrow)"');
+  });
+
+  it('creates valid documents for all presets and treats grading-table as non-graded', () => {
+    const gt = createPageBlock('grading-table');
+    expect(gt.type).toBe('grading-table');
+    expect(isGradedQuestion(gt.type)).toBe(false);
+
+    for (const preset of EXAM_PRESETS) {
+      const doc = createExamFromPreset(preset.id);
+      expect(doc.version).toBe('1.0');
+      expect(doc.questions.length).toBeGreaterThanOrEqual(1);
+    }
+
+    const saudi = createExamFromPreset('saudi-masarat');
+    expect(saudi.settings.notationMode).toBe('latin');
+    expect(saudi.settings.mcqAlphabet).toBe('arabic');
+    expect(saudi.questions.some((q) => q.type === 'mcq-group')).toBe(true);
+    expect(saudi.questions.some((q) => q.type === 'true-false')).toBe(true);
+    expect(saudi.questions.some((q) => q.type === 'matching')).toBe(true);
+    expect(saudi.questions.some((q) => q.type === 'essay')).toBe(true);
+    expect(saudi.questions.some((q) => q.type === 'grading-table')).toBe(true);
+  });
+});
+
+describe('UX Overhaul: Custom Table, Table Dimensions & Draggable Geometry Labels', () => {
+  it('creates custom-table and resizes rows/columns cleanly while preserving cell values', () => {
+    const ct = createPageBlock('custom-table');
+    expect(ct.type).toBe('custom-table');
+    expect(isGradedQuestion(ct.type)).toBe(false);
+    expect(ct.tableData?.rows.length).toBe(3);
+
+    const store = useExamStore.getState();
+    store.resetSample();
+    store.insertPageBlock('custom-table');
+    const inserted = useExamStore
+      .getState()
+      .document.questions.find((q) => q.type === 'custom-table')!;
+    store.updateCustomTableCell(inserted.id, 1, 0, '$x^2 = 9$');
+    store.setCustomTableSize(inserted.id, 5, 4);
+
+    const resized = useExamStore
+      .getState()
+      .document.questions.find((q) => q.id === inserted.id)!;
+    expect(resized.tableData?.rows).toHaveLength(5);
+    expect(resized.tableData?.rows[0]).toHaveLength(4);
+    expect(resized.tableData?.rows[1][0]).toBe('$x^2 = 9$');
+
+    store.resetSample();
+  });
+
+  it('resizes mcq-group option columns between 2, 3, and 4', () => {
+    const store = useExamStore.getState();
+    store.resetSample();
+    store.insertPageBlock('mcq-group');
+    const grp = useExamStore
+      .getState()
+      .document.questions.find((q) => q.type === 'mcq-group')!;
+    store.setMcqGroupOptionCount(grp.id, 2);
+    let updated = useExamStore
+      .getState()
+      .document.questions.find((q) => q.id === grp.id)!;
+    expect(updated.mcqGroupItems![0].options).toHaveLength(2);
+
+    store.setMcqGroupOptionCount(grp.id, 3);
+    updated = useExamStore
+      .getState()
+      .document.questions.find((q) => q.id === grp.id)!;
+    expect(updated.mcqGroupItems![0].options).toHaveLength(3);
+
+    store.resetSample();
+  });
+
+  it('renders tight viewBox bounds and applies segment labelOffset in freeform geometry', () => {
+    const scene = createStarterScene('right-triangle', 'arabic');
+    const baseSvg = generateGeometrySvg(
+      {
+        id: 'geom_off',
+        type: 'geometry',
+        scene,
+      },
+      'arabic',
+      'eastern',
+    );
+
+    const movedScene = JSON.parse(JSON.stringify(scene)) as typeof scene;
+    const firstSeg = movedScene.elements.find((e) => e.type === 'segment');
+    if (firstSeg && firstSeg.type === 'segment') {
+      firstSeg.labelOffset = { dx: 25, dy: 15 };
+    }
+
+    const movedSvg = generateGeometrySvg(
+      {
+        id: 'geom_off',
+        type: 'geometry',
+        scene: movedScene,
+      },
+      'arabic',
+      'eastern',
+    );
+    expect(movedSvg).not.toBe(baseSvg);
+  });
+
+  it('resolves configurable A4 page margins with narrow default and clamps out-of-range values', () => {
+    expect(resolvePageMarginsMm({})).toEqual({ xMm: 8, yMm: 8 });
+    expect(
+      resolvePageMarginsMm({ pageMarginXMm: 4, pageMarginYMm: 12 }),
+    ).toEqual({ xMm: 4, yMm: 12 });
+    expect(
+      resolvePageMarginsMm({ pageMarginXMm: 0, pageMarginYMm: 80 }),
+    ).toEqual({ xMm: 3, yMm: 25 });
+  });
+
+  it('serializes inline math segments cleanly and detects plain-text math suggestions without matching dates', () => {
+    const raw = 'حل المعادلة $x^2 - 4 = 0$ بقيمة $100$ أو \\$50';
+    const parsed = parseInlineMath(raw);
+    const reserialized = serializeInlineMath(parsed);
+    expect(parseInlineMath(reserialized)).toEqual(parsed);
+
+    const powSug = detectPlainMathSuggestion('أوجد س^2 + 1');
+    expect(powSug).not.toBeNull();
+    expect(powSug?.latex).toBe('x^{2}');
+
+    const fracSug = detectPlainMathSuggestion('احسب 1/2 من العدد');
+    expect(fracSug).not.toBeNull();
+    expect(fracSug?.latex).toBe('\\frac{1}{2}');
+
+    const sqrtSug = detectPlainMathSuggestion('قيمة جذر(9) تساوي');
+    expect(sqrtSug).not.toBeNull();
+    expect(sqrtSug?.latex).toBe('\\sqrt{9}');
+
+    const trigSug = detectPlainMathSuggestion('احسب جا(س)');
+    expect(trigSug).not.toBeNull();
+    expect(trigSug?.latex).toBe('\\sin(x)');
+
+    expect(detectPlainMathSuggestion('التاريخ 1447/08/15 هـ')).toBeNull();
+    expect(normalizePlainMathInput('جا(س) + ٢س')).toBe('\\sin(x) + 2x');
+  });
+
+  it('builds valid .docx ZIP archive bytes for general-arabic and saudi-masarat exams (student + answer key)', async () => {
+    // Minimal 1x1 PNG byte sequence for headless Vitest without Canvas/DOM
+    const tinyPng = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+      0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+      0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41,
+      0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+      0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00,
+      0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+      0x42, 0x60, 0x82,
+    ]);
+    const mockRasterize = async (svg: string, widthPx: number, heightPx: number) => {
+      expect(svg).toContain('<svg');
+      expect(widthPx).toBeGreaterThan(0);
+      expect(heightPx).toBeGreaterThan(0);
+      return tinyPng;
+    };
+
+    const generalDoc = createExamFromPreset('general-arabic');
+    const saudiDoc = createExamFromPreset('saudi-masarat');
+
+    const studentBytes = await buildExamDocxBytes(generalDoc, {
+      answerKey: false,
+      rasterizeSvg: mockRasterize,
+    });
+    expect(studentBytes.byteLength).toBeGreaterThan(1000);
+    expect(studentBytes[0]).toBe(0x50); // 'P'
+    expect(studentBytes[1]).toBe(0x4b); // 'K'
+
+    const saudiKeyBytes = await buildExamDocxBytes(saudiDoc, {
+      answerKey: true,
+      rasterizeSvg: mockRasterize,
+    });
+    expect(saudiKeyBytes.byteLength).toBeGreaterThan(1000);
+    expect(saudiKeyBytes[0]).toBe(0x50);
+    expect(saudiKeyBytes[1]).toBe(0x4b);
+  });
+
+  it('moves and reorders content blocks (e.g., text above geometry) within a question', () => {
+    const store = useExamStore.getState();
+    store.resetSample();
+    const qWithGeom = useExamStore
+      .getState()
+      .document.questions.find((q) => q.blocks.some((b) => b.type === 'geometry'));
+    expect(qWithGeom).toBeDefined();
+    const qId = qWithGeom!.id;
+
+    const extraTextId = 'blk_extra_text_test';
+    useExamStore.getState().addBlock(qId, {
+      id: extraTextId,
+      type: 'text',
+      text: 'نص جديد قابل للتحريك',
+      offsetX: 12,
+      offsetY: -8,
+    });
+
+    const afterAdd = useExamStore
+      .getState()
+      .document.questions.find((q) => q.id === qId)!;
+    const lastIdx = afterAdd.blocks.length - 1;
+    expect(afterAdd.blocks[lastIdx].id).toBe(extraTextId);
+
+    useExamStore.getState().moveBlock(qId, extraTextId, 'up');
+    const afterMoveUp = useExamStore
+      .getState()
+      .document.questions.find((q) => q.id === qId)!;
+    expect(afterMoveUp.blocks[lastIdx - 1].id).toBe(extraTextId);
+
+    const firstId = afterMoveUp.blocks[0].id;
+    useExamStore.getState().reorderBlock(qId, extraTextId, firstId);
+    const afterReorderTop = useExamStore
+      .getState()
+      .document.questions.find((q) => q.id === qId)!;
+    expect(afterReorderTop.blocks[0].id).toBe(extraTextId);
+
+    useExamStore.getState().moveBlock(qId, extraTextId, 'down');
+    const afterMoveDown = useExamStore
+      .getState()
+      .document.questions.find((q) => q.id === qId)!;
+    expect(afterMoveDown.blocks[1].id).toBe(extraTextId);
+  });
+
+  it('auto-opens Sidebar edit tab and syncs selectedBlock when adding or selecting a question', () => {
+    const store = useExamStore.getState();
+    store.resetSample();
+    store.setActiveSidebarTab('add');
+
+    store.insertPageBlock('mcq');
+    const afterInsert = useExamStore.getState();
+    expect(afterInsert.activeSidebarTab).toBe('edit');
+    expect(afterInsert.editTarget).toBe('question');
+    const insertedQ = afterInsert.document.questions.find(
+      (q) => q.id === afterInsert.selectedQuestionId,
+    );
+    expect(insertedQ?.type).toBe('mcq');
+    expect(afterInsert.selectedBlock?.questionId).toBe(insertedQ?.id);
+
+    const firstQ = afterInsert.document.questions[0];
+    afterInsert.setActiveSidebarTab('add');
+    afterInsert.selectQuestion(firstQ.id);
+    const afterSelectHeader = useExamStore.getState();
+    expect(afterSelectHeader.activeSidebarTab).toBe('edit');
+    expect(afterSelectHeader.editTarget).toBe('question');
+    expect(afterSelectHeader.selectedQuestionId).toBe(firstQ.id);
+    expect(afterSelectHeader.selectedBlock).toBeNull();
+
+    const gradedQ = afterInsert.document.questions.find(
+      (q) => q.blocks.length > 0 && q.id !== insertedQ?.id,
+    )!;
+    afterSelectHeader.setActiveSidebarTab('add');
+    afterSelectHeader.selectQuestionHeading(gradedQ.id);
+    const afterHeading = useExamStore.getState();
+    expect(afterHeading.activeSidebarTab).toBe('edit');
+    expect(afterHeading.editTarget).toBe('heading');
+    expect(afterHeading.selectedQuestionId).toBe(gradedQ.id);
+
+    afterHeading.selectBlock({
+      questionId: gradedQ.id,
+      blockId: gradedQ.blocks[0].id,
+    });
+    const afterBlock = useExamStore.getState();
+    expect(afterBlock.editTarget).toBe('block');
+    expect(afterBlock.selectedBlock?.blockId).toBe(gradedQ.blocks[0].id);
+
+    afterBlock.selectQuestion(gradedQ.id);
+    const afterSelectGraded = useExamStore.getState();
+    expect(afterSelectGraded.activeSidebarTab).toBe('edit');
+    expect(afterSelectGraded.editTarget).toBe('question');
+    expect(afterSelectGraded.selectedQuestionId).toBe(gradedQ.id);
+    expect(afterSelectGraded.selectedBlock?.questionId).toBe(gradedQ.id);
+  });
+
+  it('normalizes Arabic square root notation and renders MathML <msqrt> cleanly', () => {
+    expect(normalizePlainMathInput('جذر(س + ٤)')).toBe('\\sqrt{x + 4}');
+    expect(normalizePlainMathInput('√9')).toBe('\\sqrt{9}');
+    expect(normalizePlainMathInput('√(س+1)')).toBe('\\sqrt{x+1}');
+
+    const rendered = renderMathToHtml('\\sqrt{x + 4}', {
+      displayMode: true,
+      notationMode: 'arabic',
+      numeralSystem: 'eastern',
+    });
+    expect(rendered.error).toBeUndefined();
+    expect(rendered.html).toContain('<msqrt>');
+    expect(rendered.html).toContain('<mi>س</mi>');
+    expect(rendered.html).toContain('<mn dir="ltr">٤</mn>');
+  });
+
+  it('extracts and replaces nested equation structures (sqrt, frac, power, lim, int, sum)', () => {
+    const simpleSqrt = extractEquationStructures('\\sqrt{x + 4}');
+    expect(simpleSqrt).toHaveLength(1);
+    expect(simpleSqrt[0]).toMatchObject({
+      kind: 'sqrt',
+      fieldA: 'x + 4',
+      fieldB: '',
+    });
+
+    const nthSqrt = extractEquationStructures('\\sqrt[3]{2x - 1}');
+    expect(nthSqrt).toHaveLength(1);
+    expect(nthSqrt[0]).toMatchObject({
+      kind: 'sqrt',
+      fieldA: '2x - 1',
+      fieldB: '3',
+    });
+
+    const quad = '\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}';
+    const quadStructs = extractEquationStructures(quad);
+    const frac = quadStructs.find((s) => s.kind === 'fraction');
+    const nestedSqrt = quadStructs.find((s) => s.kind === 'sqrt');
+    const nestedPow = quadStructs.find((s) => s.kind === 'power');
+    expect(frac).toBeDefined();
+    expect(nestedSqrt).toMatchObject({ kind: 'sqrt', fieldA: 'b^2 - 4ac', fieldB: '' });
+    expect(nestedPow).toMatchObject({ kind: 'power', fieldA: 'b', fieldB: '2' });
+
+    const updatedQuad = replaceStructureSpan(
+      quad,
+      nestedSqrt!,
+      '\\sqrt[3]{b^2 - 4ac}',
+    );
+    expect(updatedQuad).toBe('\\frac{-b \\pm \\sqrt[3]{b^2 - 4ac}}{2a}');
+
+    const limStructs = extractEquationStructures('\\lim_{x \\to 0} \\frac{\\sin(3x)}{x}');
+    expect(limStructs.find((s) => s.kind === 'limit')).toMatchObject({
+      kind: 'limit',
+      fieldA: 'x',
+      fieldB: '0',
+      fieldC: '\\frac{\\sin(3x)}{x}',
+    });
+
+    const intStructs = extractEquationStructures('\\int_{0}^{2} 3x^2\\,dx');
+    expect(intStructs.find((s) => s.kind === 'integral')).toMatchObject({
+      kind: 'integral',
+      fieldA: '0',
+      fieldB: '2',
+      fieldC: '3x^2',
+    });
+
+    const sumStructs = extractEquationStructures('\\sum_{n=1}^{\\infty} a_n');
+    expect(sumStructs.find((s) => s.kind === 'sum')).toMatchObject({
+      kind: 'sum',
+      fieldA: 'n=1',
+      fieldB: '\\infty',
+      fieldC: 'a_n',
+    });
+  });
+
+  it('emits native Word OMML equations in .docx for roots, fractions, and inline math', async () => {
+    const localizedRoot = localizeLatex('\\sqrt[3]{x + 4}', 'arabic', 'eastern');
+    const ommlComponents = latexToMath(localizedRoot);
+    expect(ommlComponents.length).toBeGreaterThan(0);
+
+    const doc = createExamFromPreset('general-arabic');
+    doc.questions[0] = {
+      id: 'q_omml_test',
+      type: 'essay',
+      points: 5,
+      blocks: [
+        {
+          id: 'blk_omml_txt',
+          type: 'text',
+          text: 'احسب قيمة $\\sqrt{x + 4}$ ثم بسط $\\frac{1}{2}$:',
+        },
+        {
+          id: 'blk_omml_1',
+          type: 'math',
+          display: 'block',
+          latex: '\\sqrt{x + 4}',
+        },
+        {
+          id: 'blk_omml_2',
+          type: 'math',
+          display: 'block',
+          latex: '\\sqrt[3]{2x - 1}',
+        },
+        {
+          id: 'blk_omml_3',
+          type: 'math',
+          display: 'block',
+          latex: '\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}',
+        },
+      ],
+    };
+
+    const bytes = await buildExamDocxBytes(doc, {
+      answerKey: false,
+      rasterizeSvg: async () =>
+        new Uint8Array([
+          0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+          0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+          0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+          0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+          0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41,
+          0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+          0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00,
+          0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+          0x42, 0x60, 0x82,
+        ]),
+    });
+
+    expect(bytes.byteLength).toBeGreaterThan(2000);
+    expect(bytes[0]).toBe(0x50); // 'P'
+    expect(bytes[1]).toBe(0x4b); // 'K'
+  });
+
+  it('encodes/decodes Word Alt-Text equation metadata, builds RTL MathML SVG, and rasterizes Arabic equations in .docx', async () => {
+    const encoded = encodeMathAltText({
+      latex: '\\sqrt[3]{2x - 1}',
+      notationMode: 'arabic',
+      numeralSystem: 'eastern',
+      displayMode: true,
+      fontSizePt: 14,
+    });
+    expect(encoded.startsWith('AMATH_EQ_V1:')).toBe(true);
+    expect(decodeMathAltText(encoded)).toEqual({
+      latex: '\\sqrt[3]{2x - 1}',
+      notationMode: 'arabic',
+      numeralSystem: 'eastern',
+      displayMode: true,
+      fontSizePt: 14,
+    });
+    expect(decodeMathAltText('unrelated picture description')).toBeNull();
+    expect(decodeMathAltText('AMATH_EQ_V1:{bad json')).toBeNull();
+
+    const mathSvg = buildArabicMathSvg('\\sqrt{x + 4}', {
+      displayMode: true,
+      numeralSystem: 'eastern',
+      fontSizePt: 14,
+      widthPx: 140,
+      heightPx: 42,
+    });
+    expect(mathSvg).toContain('<foreignObject');
+    expect(mathSvg).toContain('dir="rtl"');
+    expect(mathSvg).toContain('<msqrt>');
+    expect(mathSvg).toContain('<mi>س</mi>');
+
+    const tinyPng = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+      0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+      0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41,
+      0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+      0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00,
+      0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+      0x42, 0x60, 0x82,
+    ]);
+
+    let arabicMathCalls = 0;
+    const arDoc = createExamFromPreset('general-arabic');
+    const arBytes = await buildExamDocxBytes(arDoc, {
+      rasterizeSvg: async () => tinyPng,
+      rasterizeMath: async () => {
+        arabicMathCalls += 1;
+        return { bytes: tinyPng, widthPx: 90, heightPx: 32 };
+      },
+    });
+    expect(arabicMathCalls).toBeGreaterThan(0);
+    expect(arBytes[0]).toBe(0x50);
+    expect(arBytes[1]).toBe(0x4b);
+
+    let latinMathCalls = 0;
+    const latDoc = createExamFromPreset('general-latin');
+    const latBytes = await buildExamDocxBytes(latDoc, {
+      rasterizeSvg: async () => tinyPng,
+      rasterizeMath: async () => {
+        latinMathCalls += 1;
+        return { bytes: tinyPng, widthPx: 90, heightPx: 32 };
+      },
+    });
+    expect(latinMathCalls).toBe(0);
+    expect(latBytes[0]).toBe(0x50);
+    expect(latBytes[1]).toBe(0x4b);
   });
 });

@@ -230,6 +230,15 @@ export const GraphInspector: React.FC<GraphInspectorProps> = ({
           />
           <span>تحديد نقاط التقاطع مع المحورين</span>
         </label>
+        <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={Boolean(block.showEndArrows)}
+            onChange={(e) => patch({ showEndArrows: e.target.checked })}
+            className="accent-blue-700"
+          />
+          <span>أسهم السلوك الطرفي للمنحنى</span>
+        </label>
       </div>
 
       {/* Intercepts summary */}

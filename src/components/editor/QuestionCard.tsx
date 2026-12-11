@@ -5,18 +5,15 @@ import {
   AlignRight,
   ArrowDown,
   ArrowUp,
-  BookmarkPlus,
-  Columns2,
-  Copy,
+  Check,
   FunctionSquare,
   GripVertical,
-  LineChart,
+  Move,
+  PencilRuler,
   Plus,
-  RotateCcw,
   Scissors,
+  SlidersHorizontal,
   Trash2,
-  Triangle,
-  Type,
   X,
 } from 'lucide-react';
 import { formatMcqLabel } from '../../engines/export/docxExporter';
@@ -24,7 +21,13 @@ import { generateGeometrySvg } from '../../engines/geometry/templates';
 import { generateGraphSvg } from '../../engines/graph/plotSvg';
 import { renderMathToHtml } from '../../engines/math/mathRenderer';
 import { formatNumber } from '../../engines/math/rtlMapper';
-import { createId, useExamStore } from '../../store/useExamStore';
+import { useExamStore } from '../../store/useExamStore';
+import { CustomTableCard } from './blocks/CustomTableCard';
+import { FillBlankCard } from './blocks/FillBlankCard';
+import { GradingTableCard } from './blocks/GradingTableCard';
+import { MatchingCard } from './blocks/MatchingCard';
+import { McqGroupCard } from './blocks/McqGroupCard';
+import { RichMathText } from '../math/RichMathText';
 import type {
   ContentBlock,
   ExamDensity,
@@ -45,27 +48,27 @@ const TEXT_FONT_OVERRIDE_CLASS: Record<ExamFontSize, string> = {
 };
 
 const DENSITY_CARD_PAD: Record<ExamDensity, string> = {
-  compact: 'p-2 print:p-1',
-  normal: 'p-3 print:p-2',
-  relaxed: 'p-4 print:p-2.5',
+  compact: 'px-1.5 py-1 print:p-0.5',
+  normal: 'p-2.5 print:p-1.5',
+  relaxed: 'p-3.5 print:p-2',
 };
 
 const DENSITY_HEADER_MB: Record<ExamDensity, string> = {
-  compact: 'mb-1.5',
-  normal: 'mb-2.5',
-  relaxed: 'mb-3',
+  compact: 'mb-0.5',
+  normal: 'mb-1.5',
+  relaxed: 'mb-2.5',
 };
 
 const DENSITY_BLOCK_SPACE: Record<ExamDensity, string> = {
-  compact: 'space-y-1.5',
-  normal: 'space-y-2.5',
-  relaxed: 'space-y-3',
+  compact: 'space-y-0.5',
+  normal: 'space-y-1.5',
+  relaxed: 'space-y-2.5',
 };
 
 const DENSITY_ANSWER_SPACE: Record<ExamDensity, string> = {
-  compact: 'mt-2 space-y-2.5',
-  normal: 'mt-3 space-y-4',
-  relaxed: 'mt-3.5 space-y-5',
+  compact: 'mt-1 space-y-1',
+  normal: 'mt-2 space-y-2.5',
+  relaxed: 'mt-3 space-y-4',
 };
 
 const DENSITY_FIGURE_WIDTH: Record<ExamDensity, string> = {
@@ -125,9 +128,6 @@ const NEXT_SIZE: Record<HeaderLineSize, HeaderLineSize> = {
   lg: 'sm',
 };
 
-const MCQ_COUNT_CHOICES = [2, 3, 4, 5, 6] as const;
-const MCQ_COLUMN_CHOICES: McqColumnCount[] = [1, 2, 3, 4];
-
 interface QuestionCardProps {
   question: ExamQuestion;
   index: number;
@@ -155,21 +155,22 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
   const allQuestions = useExamStore((s) => s.document.questions);
   const selectedQuestionId = useExamStore((s) => s.selectedQuestionId);
   const selectedBlock = useExamStore((s) => s.selectedBlock);
+  const viewMode = useExamStore((s) => s.viewMode);
 
   const selectQuestion = useExamStore((s) => s.selectQuestion);
+  const selectQuestionHeading = useExamStore((s) => s.selectQuestionHeading);
   const selectBlock = useExamStore((s) => s.selectBlock);
-  const addBlock = useExamStore((s) => s.addBlock);
   const updateBlock = useExamStore((s) => s.updateBlock);
+  const deleteBlock = useExamStore((s) => s.deleteBlock);
+  const reorderBlock = useExamStore((s) => s.reorderBlock);
   const moveQuestion = useExamStore((s) => s.moveQuestion);
-  const duplicateQuestion = useExamStore((s) => s.duplicateQuestion);
   const deleteQuestion = useExamStore((s) => s.deleteQuestion);
   const updateQuestionPoints = useExamStore((s) => s.updateQuestionPoints);
-  const updateQuestionAnswerLines = useExamStore(
-    (s) => s.updateQuestionAnswerLines,
+  const updateQuestionModelAnswer = useExamStore(
+    (s) => s.updateQuestionModelAnswer,
   );
   const updateQuestionFields = useExamStore((s) => s.updateQuestionFields);
   const updateQuestionSize = useExamStore((s) => s.updateQuestionSize);
-  const addExamHeaderColumn = useExamStore((s) => s.addExamHeaderColumn);
   const deleteExamHeaderColumn = useExamStore((s) => s.deleteExamHeaderColumn);
   const updateExamHeaderColumnAlign = useExamStore(
     (s) => s.updateExamHeaderColumnAlign,
@@ -178,15 +179,18 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
   const updateExamHeaderLine = useExamStore((s) => s.updateExamHeaderLine);
   const deleteExamHeaderLine = useExamStore((s) => s.deleteExamHeaderLine);
   const updateMcqOption = useExamStore((s) => s.updateMcqOption);
+  const setMcqCorrectOption = useExamStore((s) => s.setMcqCorrectOption);
   const deleteMcqOption = useExamStore((s) => s.deleteMcqOption);
-  const updateMcqConfig = useExamStore((s) => s.updateMcqConfig);
-  const setMcqOptionCount = useExamStore((s) => s.setMcqOptionCount);
   const addTrueFalseItem = useExamStore((s) => s.addTrueFalseItem);
   const updateTrueFalseItem = useExamStore((s) => s.updateTrueFalseItem);
+  const setTrueFalseAnswer = useExamStore((s) => s.setTrueFalseAnswer);
   const deleteTrueFalseItem = useExamStore((s) => s.deleteTrueFalseItem);
-  const saveQuestionToBank = useExamStore((s) => s.saveQuestionToBank);
+  const openGeometryEditor = useExamStore((s) => s.openGeometryEditor);
+  const openEquationEditor = useExamStore((s) => s.openEquationEditor);
 
   const { notationMode, numeralSystem, showPoints, showAnswerLines } = settings;
+  const mcqAlphabet = settings.mcqAlphabet ?? notationMode;
+  const mathNumeralSystem = settings.mathNumeralSystem ?? numeralSystem;
   const density = settings.density ?? 'compact';
   const isQuestionSelected = selectedQuestionId === question.id;
 
@@ -198,8 +202,33 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
   const [figureResizePreview, setFigureResizePreview] = useState<{
     blockId: string;
     widthPx: number;
-    heightPx: number;
   } | null>(null);
+  const [figureDropZone, setFigureDropZone] = useState<{
+    blockId: string;
+    zone: 'left' | 'right' | 'top' | 'bottom';
+  } | null>(null);
+  const [draggedBlockId, setDraggedBlockId] = useState<string | null>(null);
+  const [dropTargetBlockId, setDropTargetBlockId] = useState<string | null>(
+    null,
+  );
+  const [blockBarPlacement, setBlockBarPlacement] = useState<
+    Record<string, 'top' | 'bottom'>
+  >({});
+
+  const updateBlockBarPlacement = (
+    blockId: string,
+    el: HTMLElement | null,
+  ) => {
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const spaceAbove = rect.top;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const next: 'top' | 'bottom' =
+      spaceAbove < 145 && spaceBelow >= spaceAbove ? 'bottom' : 'top';
+    setBlockBarPlacement((prev) =>
+      prev[blockId] === next ? prev : { ...prev, [blockId]: next },
+    );
+  };
 
   const labelStyle = question.mcqLabelStyle ?? 'alpha';
   const layoutMode = question.mcqLayout ?? 'grid';
@@ -254,13 +283,19 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
     let latestWidth = question.widthPercent;
     let latestHeight = question.minHeightPx;
 
+    const geomBlock = question.blocks.find(
+      (b): b is GeometryBlock => b.type === 'geometry',
+    );
+    const startGeomW = geomBlock?.widthPx ?? 260;
+    let latestGeomW: number | undefined;
+
     const onPointerMove = (ev: PointerEvent) => {
       if (mode === 'width' || mode === 'both') {
         // In RTL layout, dragging the left edge further left expands width
         const dx = startX - ev.clientX;
         const nextPx = startRect.width + dx;
         const pct = Math.max(
-          35,
+          20,
           Math.min(100, Math.round((nextPx / Math.max(100, parentWidth)) * 100)),
         );
         latestWidth = pct === 100 ? undefined : pct;
@@ -268,8 +303,20 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
 
       if (mode === 'height' || mode === 'both') {
         const dy = ev.clientY - startY;
-        const h = Math.max(40, Math.min(600, Math.round(startRect.height + dy)));
-        latestHeight = h;
+        const targetH = Math.round(startRect.height + dy);
+        latestHeight = targetH <= 32 || dy < 0 ? undefined : Math.min(600, targetH);
+
+        // When dragging upward on a question containing geometry, scale the figure down proportionally too
+        if (geomBlock && dy < -4) {
+          latestGeomW = Math.max(80, Math.min(640, Math.round(startGeomW + dy * 1.35)));
+          setFigureResizePreview({
+            blockId: geomBlock.id,
+            widthPx: latestGeomW,
+          });
+        } else if (geomBlock && dy >= 0 && latestGeomW !== undefined) {
+          latestGeomW = startGeomW;
+          setFigureResizePreview(null);
+        }
       }
 
       setResizePreview({
@@ -282,10 +329,17 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       setResizePreview(null);
+      setFigureResizePreview(null);
       updateQuestionSize(question.id, {
         widthPercent: latestWidth,
         minHeightPx: latestHeight,
       });
+      if (geomBlock && latestGeomW !== undefined) {
+        updateBlock(question.id, geomBlock.id, {
+          widthPx: latestGeomW,
+          heightPx: undefined,
+        });
+      }
     };
 
     window.addEventListener('pointermove', onPointerMove);
@@ -295,32 +349,29 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
   const startGeometryResize = (
     e: React.PointerEvent<HTMLDivElement>,
     block: GeometryBlock,
-    mode: 'width' | 'height' | 'both',
   ) => {
     e.preventDefault();
     e.stopPropagation();
 
-    const startW = block.widthPx ?? 380;
-    const startH = block.heightPx ?? 250;
+    const startW = block.widthPx ?? 260;
     const startX = e.clientX;
     const startY = e.clientY;
-
+    const cardW = articleRef.current?.getBoundingClientRect().width ?? 0;
+    const maxW =
+      question.layout === 'two-column' && cardW > 200
+        ? Math.min(640, Math.max(120, Math.round(cardW * 0.65)))
+        : 640;
     let latestW = startW;
-    let latestH = startH;
 
     const onPointerMove = (ev: PointerEvent) => {
-      if (mode === 'width' || mode === 'both') {
-        const dx = startX - ev.clientX;
-        latestW = Math.max(160, Math.min(600, Math.round(startW + dx)));
-      }
-      if (mode === 'height' || mode === 'both') {
-        const dy = ev.clientY - startY;
-        latestH = Math.max(110, Math.min(460, Math.round(startH + dy)));
-      }
+      // In RTL, dragging left expands width; dragging down also expands proportionally
+      const dx = startX - ev.clientX;
+      const dy = ev.clientY - startY;
+      const delta = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+      latestW = Math.max(80, Math.min(maxW, Math.round(startW + delta)));
       setFigureResizePreview({
         blockId: block.id,
         widthPx: latestW,
-        heightPx: latestH,
       });
     };
 
@@ -330,8 +381,67 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
       setFigureResizePreview(null);
       updateBlock(question.id, block.id, {
         widthPx: latestW,
-        heightPx: latestH,
+        heightPx: undefined,
       });
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+  };
+
+  const startFigurePlacementDrag = (
+    e: React.PointerEvent<HTMLButtonElement>,
+    blockId: string,
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const computeZone = (
+      clientX: number,
+      clientY: number,
+    ): 'left' | 'right' | 'top' | 'bottom' => {
+      const rect = articleRef.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return 'left';
+      const relX = (clientX - rect.left) / rect.width;
+      const relY = (clientY - rect.top) / rect.height;
+      if (relX < 0.35) return 'left';
+      if (relX > 0.65) return 'right';
+      return relY < 0.5 ? 'top' : 'bottom';
+    };
+
+    let latestZone = computeZone(e.clientX, e.clientY);
+    setFigureDropZone({ blockId, zone: latestZone });
+
+    const onPointerMove = (ev: PointerEvent) => {
+      latestZone = computeZone(ev.clientX, ev.clientY);
+      setFigureDropZone({ blockId, zone: latestZone });
+    };
+
+    const onPointerUp = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      setFigureDropZone(null);
+
+      if (latestZone === 'left' || latestZone === 'right') {
+        updateQuestionFields(question.id, {
+          layout: 'two-column',
+          figureSide: latestZone,
+        });
+      } else {
+        updateQuestionFields(question.id, { layout: 'stack' });
+        if (latestZone === 'top') {
+          const first = question.blocks[0];
+          if (first && first.id !== blockId) {
+            reorderBlock(question.id, blockId, first.id);
+          }
+        } else {
+          const last = question.blocks[question.blocks.length - 1];
+          if (last && last.id !== blockId) {
+            reorderBlock(question.id, blockId, last.id);
+          }
+        }
+      }
+      updateBlock(question.id, blockId, { offsetX: 0, offsetY: 0 });
     };
 
     window.addEventListener('pointermove', onPointerMove);
@@ -345,10 +455,6 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
     ? resizePreview.minHeightPx
     : question.minHeightPx;
 
-  const hasCustomSize =
-    (question.widthPercent !== undefined && question.widthPercent < 100) ||
-    (question.minHeightPx !== undefined && question.minHeightPx > 0);
-
   const sizeStyle: React.CSSProperties = {
     width:
       activeWidthPercent !== undefined && activeWidthPercent < 100
@@ -358,6 +464,53 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
       activeMinHeightPx !== undefined && activeMinHeightPx > 0
         ? `${activeMinHeightPx}px`
         : undefined,
+    fontSize: question.fontSizePt ? `${question.fontSizePt}pt` : undefined,
+  };
+
+  const renderFontSizePill = (
+    currentPt: number | undefined,
+    onChangePt: (next: number | undefined) => void,
+    label: string,
+    maxPt = 28,
+  ) => {
+    const basePt = currentPt ?? settings.fontSizePt ?? 12;
+    return (
+      <div
+        onClick={(e) => e.stopPropagation()}
+        title={label}
+        className="inline-flex items-center border border-slate-300 bg-white text-[10.5px] font-bold text-slate-700 shadow-2xs"
+      >
+        <button
+          type="button"
+          title="تصغير الخط"
+          onClick={() => onChangePt(Math.max(8, basePt - 1))}
+          className="px-1.5 py-0.5 hover:bg-slate-100"
+        >
+          أ−
+        </button>
+        <span className="border-x border-slate-200 px-1.5 py-0.5 font-mono text-[10px] text-blue-800">
+          {currentPt ? `${currentPt}pt` : 'تلقائي'}
+        </span>
+        <button
+          type="button"
+          title="تكبير الخط"
+          onClick={() => onChangePt(Math.min(maxPt, basePt + 1))}
+          className="px-1.5 py-0.5 hover:bg-slate-100"
+        >
+          أ+
+        </button>
+        {currentPt !== undefined && (
+          <button
+            type="button"
+            title="إرجاع إلى حجم خط الصفحة"
+            onClick={() => onChangePt(undefined)}
+            className="border-r border-slate-200 px-1 py-0.5 text-rose-600 hover:bg-rose-50"
+          >
+            <X className="h-2.5 w-2.5" />
+          </button>
+        )}
+      </div>
+    );
   };
 
   const resizeHandles = (
@@ -392,22 +545,57 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
     </>
   );
 
-  const resetSizeBtn = hasCustomSize ? (
-    <button
-      type="button"
-      title="إعادة الحجم الافتراضي"
-      onClick={(e) => {
-        e.stopPropagation();
-        updateQuestionSize(question.id, {
-          widthPercent: undefined,
-          minHeightPx: undefined,
-        });
-      }}
-      className="border border-slate-200 bg-white p-1 text-blue-700 hover:bg-blue-50"
-    >
-      <RotateCcw className="h-3.5 w-3.5" />
-    </button>
-  ) : null;
+  const renderMinimalActions = (deleteTitle: string) => (
+    <>
+      <button
+        type="button"
+        title="فتح إعدادات السؤال في اللوحة الجانبية"
+        onClick={(e) => {
+          e.stopPropagation();
+          selectQuestion(question.id, true);
+        }}
+        className="inline-flex items-center gap-1 border border-blue-200 bg-white px-1.5 py-0.5 text-[10.5px] font-bold text-blue-700 hover:bg-blue-50"
+      >
+        <SlidersHorizontal className="h-3 w-3" />
+        <span>تحرير</span>
+      </button>
+      <button
+        type="button"
+        title="تحريك لأعلى"
+        disabled={index === 0}
+        onClick={(e) => {
+          e.stopPropagation();
+          moveQuestion(question.id, 'up');
+        }}
+        className="border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+      >
+        <ArrowUp className="h-3.5 w-3.5" />
+      </button>
+      <button
+        type="button"
+        title="تحريك لأسفل"
+        disabled={index === totalQuestions - 1}
+        onClick={(e) => {
+          e.stopPropagation();
+          moveQuestion(question.id, 'down');
+        }}
+        className="border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+      >
+        <ArrowDown className="h-3.5 w-3.5" />
+      </button>
+      <button
+        type="button"
+        title={deleteTitle}
+        onClick={(e) => {
+          e.stopPropagation();
+          deleteQuestion(question.id);
+        }}
+        className="border border-slate-200 bg-white p-1 text-rose-600 hover:bg-rose-50"
+      >
+        <Trash2 className="h-3.5 w-3.5" />
+      </button>
+    </>
+  );
 
   const dragProps = {
     onDragOver: (e: React.DragEvent<HTMLElement>) => {
@@ -507,13 +695,6 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
       c.lines.some((l) => l.isTotalScore),
     );
 
-    const widthBoxClass =
-      colCount === 1
-        ? 'w-60 max-w-full'
-        : colCount === 2
-          ? 'w-[74%] max-w-full'
-          : 'flex-1';
-
     return (
       <article
         ref={articleRef}
@@ -527,86 +708,70 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
         }`}
       >
         {resizeHandles}
+      {figureDropZone && (
+        <div
+          className={`no-print pointer-events-none absolute z-30 flex items-center justify-center border-2 border-dashed border-teal-600 bg-teal-100/55 text-xs font-bold text-teal-900 ${
+            figureDropZone.zone === 'left'
+              ? 'bottom-2 left-2 top-8 w-[34%]'
+              : figureDropZone.zone === 'right'
+                ? 'bottom-2 right-2 top-8 w-[34%]'
+                : figureDropZone.zone === 'top'
+                  ? 'left-2 right-2 top-8 h-16'
+                  : 'bottom-2 left-2 right-2 h-16'
+          }`}
+        >
+          <span>
+            {figureDropZone.zone === 'left'
+              ? 'وضع الشكل يسار النص (يتقلص النص يميناً)'
+              : figureDropZone.zone === 'right'
+                ? 'وضع الشكل يمين النص (يتقلص النص يساراً)'
+                : figureDropZone.zone === 'top'
+                  ? 'وضع الشكل أعلى النص'
+                  : 'وضع الشكل أسفل النص'}
+          </span>
+        </div>
+      )}
 
-        {/* Header Block Controls (screen only) */}
-        <div className="no-print mb-2 flex flex-wrap items-center justify-between gap-2 border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-700">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1 font-bold text-slate-700">
-              {dragHandle}
-              <span>ترويسة الامتحان</span>
-            </div>
-            <label className="flex cursor-pointer items-center gap-1 font-medium">
-              <input
-                type="checkbox"
-                checked={showBorders}
-                onChange={(e) =>
-                  updateQuestionFields(question.id, {
-                    showBorders: e.target.checked,
-                  })
-                }
-                className="accent-blue-700"
-              />
-              <span>حدود وإطار</span>
-            </label>
-            <label className="flex cursor-pointer items-center gap-1 font-medium">
-              <input
-                type="checkbox"
-                checked={showStudentStrip}
-                onChange={(e) =>
-                  updateQuestionFields(question.id, {
-                    showStudentStrip: e.target.checked,
-                  })
-                }
-                className="accent-teal-700"
-              />
-              <span>شريط اسم الطالب</span>
-            </label>
+        {/* Header Block Controls (minimal strip; full settings in Sidebar) */}
+        <div
+          className={`no-print mb-1.5 flex items-center justify-between gap-2 border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-700 transition ${
+            isQuestionSelected
+              ? 'opacity-100'
+              : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+          }`}
+        >
+          <div className="flex items-center gap-1 font-bold text-slate-700">
+            {dragHandle}
+            <span>ترويسة الامتحان</span>
           </div>
-
           <div className="flex items-center gap-1">
-            {resetSizeBtn}
-            <button
-              type="button"
-              title="تحريك لأعلى"
-              disabled={index === 0}
-              onClick={(e) => {
-                e.stopPropagation();
-                moveQuestion(question.id, 'up');
-              }}
-              className="border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-            >
-              <ArrowUp className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              title="تحريك لأسفل"
-              disabled={index === totalQuestions - 1}
-              onClick={(e) => {
-                e.stopPropagation();
-                moveQuestion(question.id, 'down');
-              }}
-              className="border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-            >
-              <ArrowDown className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              title="حذف الترويسة"
-              onClick={(e) => {
-                e.stopPropagation();
-                deleteQuestion(question.id);
-              }}
-              className="border border-slate-200 bg-white p-1 text-rose-600 hover:bg-rose-50"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
+            {renderMinimalActions('حذف الترويسة')}
           </div>
         </div>
 
-        {/* Columns Box + Adjacent "إدراج عمود" Button */}
-        <div className="flex items-stretch gap-2">
+        {/* Answer Key Banner (when active) */}
+        {viewMode === 'answer-key' && (
+          <div className="mb-2 border-2 border-rose-700 bg-rose-50 px-3 py-1 text-center text-sm font-bold text-rose-800 print:bg-rose-50">
+            نموذج الإجابة
+          </div>
+        )}
+
+        {/* Centered Logo (when provided) */}
+        {question.logoDataUrl && (
+          <div className="mb-2 flex justify-center">
+            <img
+              src={question.logoDataUrl}
+              alt="شعار المؤسسة التعليمية"
+              style={{ height: `${question.logoHeightPx ?? 46}px` }}
+              className="w-auto object-contain"
+            />
+          </div>
+        )}
+
+        {/* Full-width Columns Box (never squeezed by side button) */}
+        <div className="w-full">
           <div
-            className={`${widthBoxClass} grid ${HEADER_GRID_CLASS[colCount]} items-start print:w-full ${
+            className={`w-full grid ${HEADER_GRID_CLASS[colCount]} items-start ${
               showBorders
                 ? 'border border-slate-800'
                 : 'border border-dashed border-slate-300 print:border-transparent'
@@ -709,8 +874,8 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
                         key={line.id}
                         className={`group/hline flex min-w-0 items-center gap-1 ${ALIGN_FLEX_CLASS[col.align]}`}
                       >
-                        <input
-                          type="text"
+                        <textarea
+                          rows={Math.max(1, Math.ceil(line.text.length / 24))}
                           value={line.text}
                           onChange={(e) =>
                             updateExamHeaderLine(
@@ -721,7 +886,7 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
                             )
                           }
                           placeholder="اكتب نصاً..."
-                          className={`no-print min-w-0 flex-1 bg-transparent px-0.5 py-0.5 focus:bg-blue-50/50 focus:outline-none ${sizeClass} ${alignClass} ${boldClass}`}
+                          className={`no-print min-w-0 flex-1 resize-none overflow-hidden bg-transparent px-0.5 py-0.5 leading-snug focus:bg-blue-50/50 focus:outline-none ${sizeClass} ${alignClass} ${boldClass}`}
                         />
 
                         {line.isTotalScore ? (
@@ -833,21 +998,6 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
               </div>
             ))}
           </div>
-
-          {/* Adjacent "إدراج عمود" Button */}
-          {colCount < 4 && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                addExamHeaderColumn(question.id);
-              }}
-              className="no-print flex shrink-0 flex-col items-center justify-center gap-1 border border-dashed border-slate-400 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600 transition hover:border-blue-600 hover:bg-blue-50 hover:text-blue-700"
-            >
-              <Plus className="h-4 w-4" />
-              <span>إدراج عمود</span>
-            </button>
-          )}
         </div>
 
         {showStudentStrip && (
@@ -866,6 +1016,113 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
     );
   }
 
+  // 2B. Grading & Signatures Table Block
+  if (question.type === 'grading-table') {
+    return (
+      <article
+        ref={articleRef}
+        style={sizeStyle}
+        onClick={() => selectQuestion(question.id)}
+        {...dragProps}
+        className={`question-card group relative border border-transparent p-2 transition print:border-transparent ${
+          isDropTarget ? 'border-t-2 border-t-blue-600' : ''
+        } ${isQuestionSelected ? 'ring-1 ring-blue-400 print:ring-0' : ''}`}
+      >
+        {resizeHandles}
+      {figureDropZone && (
+        <div
+          className={`no-print pointer-events-none absolute z-30 flex items-center justify-center border-2 border-dashed border-teal-600 bg-teal-100/55 text-xs font-bold text-teal-900 ${
+            figureDropZone.zone === 'left'
+              ? 'bottom-2 left-2 top-8 w-[34%]'
+              : figureDropZone.zone === 'right'
+                ? 'bottom-2 right-2 top-8 w-[34%]'
+                : figureDropZone.zone === 'top'
+                  ? 'left-2 right-2 top-8 h-16'
+                  : 'bottom-2 left-2 right-2 h-16'
+          }`}
+        >
+          <span>
+            {figureDropZone.zone === 'left'
+              ? 'وضع الشكل يسار النص (يتقلص النص يميناً)'
+              : figureDropZone.zone === 'right'
+                ? 'وضع الشكل يمين النص (يتقلص النص يساراً)'
+                : figureDropZone.zone === 'top'
+                  ? 'وضع الشكل أعلى النص'
+                  : 'وضع الشكل أسفل النص'}
+          </span>
+        </div>
+      )}
+        <div className="no-print mb-1.5 flex items-center justify-between">
+          <div className="flex items-center gap-1 text-[11px] font-bold text-slate-500">
+            {dragHandle}
+            <span>جدول رصد الدرجات</span>
+          </div>
+          <div className="flex items-center gap-1 opacity-0 transition group-hover:opacity-100">
+            {renderMinimalActions('حذف الجدول')}
+          </div>
+        </div>
+        <GradingTableCard />
+      </article>
+    );
+  }
+
+  // 2C. Custom Table Block
+  if (question.type === 'custom-table') {
+    return (
+      <article
+        ref={articleRef}
+        style={sizeStyle}
+        onClick={() => selectQuestion(question.id)}
+        {...dragProps}
+        className={`question-card group relative border border-transparent p-2 transition print:border-transparent ${
+          isDropTarget ? 'border-t-2 border-t-blue-600' : ''
+        } ${isQuestionSelected ? 'ring-1 ring-blue-400 print:ring-0' : ''}`}
+      >
+        {resizeHandles}
+      {figureDropZone && (
+        <div
+          className={`no-print pointer-events-none absolute z-30 flex items-center justify-center border-2 border-dashed border-teal-600 bg-teal-100/55 text-xs font-bold text-teal-900 ${
+            figureDropZone.zone === 'left'
+              ? 'bottom-2 left-2 top-8 w-[34%]'
+              : figureDropZone.zone === 'right'
+                ? 'bottom-2 right-2 top-8 w-[34%]'
+                : figureDropZone.zone === 'top'
+                  ? 'left-2 right-2 top-8 h-16'
+                  : 'bottom-2 left-2 right-2 h-16'
+          }`}
+        >
+          <span>
+            {figureDropZone.zone === 'left'
+              ? 'وضع الشكل يسار النص (يتقلص النص يميناً)'
+              : figureDropZone.zone === 'right'
+                ? 'وضع الشكل يمين النص (يتقلص النص يساراً)'
+                : figureDropZone.zone === 'top'
+                  ? 'وضع الشكل أعلى النص'
+                  : 'وضع الشكل أسفل النص'}
+          </span>
+        </div>
+      )}
+        <div
+          className={`no-print mb-1.5 flex items-center justify-between transition ${
+            isQuestionSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+          }`}
+        >
+          <div className="flex items-center gap-1 text-[11px] font-bold text-slate-500">
+            {dragHandle}
+            <span>جدول مخصص</span>
+          </div>
+          <div className="flex items-center gap-1">
+            {renderMinimalActions('حذف الجدول')}
+          </div>
+        </div>
+        <CustomTableCard
+          question={question}
+          isSelected={isQuestionSelected}
+        />
+      </article>
+    );
+  }
+
   // 3. Section Header Block
   if (question.type === 'section-header') {
     return (
@@ -879,44 +1136,32 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
         } ${isQuestionSelected ? 'ring-1 ring-blue-500 print:ring-0' : ''}`}
       >
         {resizeHandles}
+      {figureDropZone && (
+        <div
+          className={`no-print pointer-events-none absolute z-30 flex items-center justify-center border-2 border-dashed border-teal-600 bg-teal-100/55 text-xs font-bold text-teal-900 ${
+            figureDropZone.zone === 'left'
+              ? 'bottom-2 left-2 top-8 w-[34%]'
+              : figureDropZone.zone === 'right'
+                ? 'bottom-2 right-2 top-8 w-[34%]'
+                : figureDropZone.zone === 'top'
+                  ? 'left-2 right-2 top-8 h-16'
+                  : 'bottom-2 left-2 right-2 h-16'
+          }`}
+        >
+          <span>
+            {figureDropZone.zone === 'left'
+              ? 'وضع الشكل يسار النص (يتقلص النص يميناً)'
+              : figureDropZone.zone === 'right'
+                ? 'وضع الشكل يمين النص (يتقلص النص يساراً)'
+                : figureDropZone.zone === 'top'
+                  ? 'وضع الشكل أعلى النص'
+                  : 'وضع الشكل أسفل النص'}
+          </span>
+        </div>
+      )}
         <div className="no-print absolute left-2 top-2 flex items-center gap-1 opacity-0 transition group-hover:opacity-100">
           {dragHandle}
-          {resetSizeBtn}
-          <button
-            type="button"
-            title="تحريك لأعلى"
-            disabled={index === 0}
-            onClick={(e) => {
-              e.stopPropagation();
-              moveQuestion(question.id, 'up');
-            }}
-            className="border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-          >
-            <ArrowUp className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            title="تحريك لأسفل"
-            disabled={index === totalQuestions - 1}
-            onClick={(e) => {
-              e.stopPropagation();
-              moveQuestion(question.id, 'down');
-            }}
-            className="border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-          >
-            <ArrowDown className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            title="حذف عنوان القسم"
-            onClick={(e) => {
-              e.stopPropagation();
-              deleteQuestion(question.id);
-            }}
-            className="border border-slate-200 bg-white p-1 text-rose-600 hover:bg-rose-50"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          {renderMinimalActions('حذف عنوان القسم')}
         </div>
 
         <input
@@ -965,48 +1210,36 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
         } ${isQuestionSelected ? 'ring-1 ring-blue-500 print:ring-0' : ''}`}
       >
         {resizeHandles}
+      {figureDropZone && (
+        <div
+          className={`no-print pointer-events-none absolute z-30 flex items-center justify-center border-2 border-dashed border-teal-600 bg-teal-100/55 text-xs font-bold text-teal-900 ${
+            figureDropZone.zone === 'left'
+              ? 'bottom-2 left-2 top-8 w-[34%]'
+              : figureDropZone.zone === 'right'
+                ? 'bottom-2 right-2 top-8 w-[34%]'
+                : figureDropZone.zone === 'top'
+                  ? 'left-2 right-2 top-8 h-16'
+                  : 'bottom-2 left-2 right-2 h-16'
+          }`}
+        >
+          <span>
+            {figureDropZone.zone === 'left'
+              ? 'وضع الشكل يسار النص (يتقلص النص يميناً)'
+              : figureDropZone.zone === 'right'
+                ? 'وضع الشكل يمين النص (يتقلص النص يساراً)'
+                : figureDropZone.zone === 'top'
+                  ? 'وضع الشكل أعلى النص'
+                  : 'وضع الشكل أسفل النص'}
+          </span>
+        </div>
+      )}
         <div className="no-print mb-1 flex items-center justify-between">
           <div className="flex items-center gap-1 text-[11px] font-bold text-slate-500">
             {dragHandle}
             <span>مربع تعليمات</span>
           </div>
           <div className="flex items-center gap-1 opacity-0 transition group-hover:opacity-100">
-            {resetSizeBtn}
-            <button
-              type="button"
-              title="تحريك لأعلى"
-              disabled={index === 0}
-              onClick={(e) => {
-                e.stopPropagation();
-                moveQuestion(question.id, 'up');
-              }}
-              className="border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-            >
-              <ArrowUp className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              title="تحريك لأسفل"
-              disabled={index === totalQuestions - 1}
-              onClick={(e) => {
-                e.stopPropagation();
-                moveQuestion(question.id, 'down');
-              }}
-              className="border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-            >
-              <ArrowDown className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              title="حذف مربع التعليمات"
-              onClick={(e) => {
-                e.stopPropagation();
-                deleteQuestion(question.id);
-              }}
-              className="border border-slate-200 bg-white p-1 text-rose-600 hover:bg-rose-50"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
+            {renderMinimalActions('حذف مربع التعليمات')}
           </div>
         </div>
 
@@ -1037,73 +1270,236 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
     ARABIC_ORDINALS[displayNumber - 1] ??
     `رقم ${formatNumber(displayNumber, numeralSystem)}`;
 
-  const quickAdd = (type: ContentBlock['type']) => {
-    if (type === 'text') {
-      addBlock(question.id, {
-        id: createId('blk'),
-        type: 'text',
-        text: 'نص إضافي...',
-      });
-    } else if (type === 'math') {
-      addBlock(question.id, {
-        id: createId('blk'),
-        type: 'math',
-        display: 'block',
-        latex: '\\frac{a}{b} = c',
-      });
-    } else if (type === 'graph') {
-      addBlock(question.id, {
-        id: createId('blk'),
-        type: 'graph',
-        expression: 'س^2 - 4',
-        xMin: -4,
-        xMax: 4,
-        yMin: -5,
-        yMax: 6,
-        showGrid: true,
-        showIntercepts: true,
-        caption: 'الشكل البياني للدالة',
-      });
-    } else {
-      addBlock(question.id, {
-        id: createId('blk'),
-        type: 'geometry',
-        template: 'right-triangle',
-        params: { a: 6, b: 8 },
-        showDimensions: true,
-        showAngles: true,
-        caption: 'شكل هندسي',
-      });
-    }
+  const renderBlockOrderControls = (
+    block: ContentBlock,
+    listBlocks: ContentBlock[],
+    idxInList: number,
+    deleteTitle: string,
+  ) => {
+    const canReorder = listBlocks.length > 1;
+    const canDelete = question.blocks.length > 1;
+
+    return (
+      <>
+        {canReorder && (
+          <>
+            <span
+              draggable
+              onDragStart={(e) => {
+                e.stopPropagation();
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', block.id);
+                setDraggedBlockId(block.id);
+              }}
+              onDragEnd={() => {
+                setDraggedBlockId(null);
+                setDropTargetBlockId(null);
+              }}
+              onClick={(e) => e.stopPropagation()}
+              title="اسحب لتغيير ترتيب العنصر داخل السؤال"
+              className="inline-flex cursor-grab select-none items-center rounded border border-slate-300 bg-white p-0.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 active:cursor-grabbing"
+            >
+              <GripVertical className="h-3 w-3" />
+            </span>
+            <button
+              type="button"
+              title="تحريك لأعلى"
+              disabled={idxInList <= 0}
+              onClick={(e) => {
+                e.stopPropagation();
+                const prev = listBlocks[idxInList - 1];
+                if (prev) reorderBlock(question.id, block.id, prev.id);
+              }}
+              className="rounded border border-slate-300 bg-white p-0.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+            >
+              <ArrowUp className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              title="تحريك لأسفل"
+              disabled={idxInList < 0 || idxInList >= listBlocks.length - 1}
+              onClick={(e) => {
+                e.stopPropagation();
+                const next = listBlocks[idxInList + 1];
+                if (next) reorderBlock(question.id, block.id, next.id);
+              }}
+              className="rounded border border-slate-300 bg-white p-0.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+            >
+              <ArrowDown className="h-3 w-3" />
+            </button>
+          </>
+        )}
+        {canDelete && (
+          <button
+            type="button"
+            title={deleteTitle}
+            onClick={(e) => {
+              e.stopPropagation();
+              deleteBlock(question.id, block.id);
+            }}
+            className="rounded border border-slate-300 bg-white p-0.5 text-rose-600 hover:bg-rose-50"
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+        )}
+      </>
+    );
   };
 
-  const renderContentBlock = (block: ContentBlock) => {
+  const renderFigurePlacementControls = (blockId: string) => {
+    const isTwoCol = question.layout === 'two-column';
+    const side = question.figureSide ?? 'left';
+    const setPlacement = (mode: 'right' | 'left' | 'stack') => {
+      if (mode === 'stack') {
+        updateQuestionFields(question.id, { layout: 'stack' });
+      } else {
+        updateQuestionFields(question.id, {
+          layout: 'two-column',
+          figureSide: mode,
+        });
+      }
+      updateBlock(question.id, blockId, { offsetX: 0, offsetY: 0 });
+    };
+
+    return (
+      <>
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="inline-flex overflow-hidden rounded border border-slate-300 bg-white text-[10px] font-bold"
+          title="تحديد موضع الشكل بالنسبة للنص"
+        >
+          <button
+            type="button"
+            onClick={() => setPlacement('right')}
+            className={`px-1.5 py-0.5 transition ${
+              isTwoCol && side === 'right'
+                ? 'bg-teal-700 text-white'
+                : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            يمين
+          </button>
+          <button
+            type="button"
+            onClick={() => setPlacement('left')}
+            className={`border-x border-slate-200 px-1.5 py-0.5 transition ${
+              isTwoCol && side === 'left'
+                ? 'bg-teal-700 text-white'
+                : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            يسار
+          </button>
+          <button
+            type="button"
+            onClick={() => setPlacement('stack')}
+            className={`px-1.5 py-0.5 transition ${
+              !isTwoCol
+                ? 'bg-teal-700 text-white'
+                : 'text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            مستقل
+          </button>
+        </div>
+        <button
+          type="button"
+          title="اسحب لنقل الشكل يمين النص أو يساره أو فوقه أو أسفله"
+          onPointerDown={(e) => startFigurePlacementDrag(e, blockId)}
+          onClick={(e) => e.stopPropagation()}
+          className="cursor-move rounded border border-teal-700 bg-white p-0.5 text-teal-700 hover:bg-teal-50"
+        >
+          <Move className="h-3 w-3" />
+        </button>
+      </>
+    );
+  };
+
+  const getBlockDndProps = (blockId: string) => ({
+    onDragOver: (e: React.DragEvent<HTMLElement>) => {
+      if (!draggedBlockId || draggedBlockId === blockId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (dropTargetBlockId !== blockId) {
+        setDropTargetBlockId(blockId);
+      }
+    },
+    onDrop: (e: React.DragEvent<HTMLElement>) => {
+      if (!draggedBlockId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (draggedBlockId !== blockId) {
+        reorderBlock(question.id, draggedBlockId, blockId);
+      }
+      setDraggedBlockId(null);
+      setDropTargetBlockId(null);
+    },
+  });
+
+  const renderContentBlock = (
+    block: ContentBlock,
+    listBlocks: ContentBlock[],
+    idxInList: number,
+  ) => {
     const isBlockSelected =
       selectedBlock?.questionId === question.id &&
       selectedBlock?.blockId === block.id;
+    const isDropHere =
+      dropTargetBlockId === block.id && draggedBlockId !== block.id;
+    const dndProps = getBlockDndProps(block.id);
 
     if (block.type === 'text') {
       const textSizeClass = block.fontSize
         ? TEXT_FONT_OVERRIDE_CLASS[block.fontSize]
         : 'text-[1em]';
+      const placement = blockBarPlacement[block.id] ?? 'top';
       return (
-        <div key={block.id} className="relative">
-          <textarea
-            rows={Math.max(1, Math.ceil(block.text.length / 78))}
+        <div
+          key={block.id}
+          {...dndProps}
+          onMouseEnter={(e) =>
+            updateBlockBarPlacement(block.id, e.currentTarget)
+          }
+          onFocus={(e) => updateBlockBarPlacement(block.id, e.currentTarget)}
+          style={
+            block.fontSizePt ? { fontSize: `${block.fontSizePt}pt` } : undefined
+          }
+          className={`group/blk relative ${
+            isDropHere ? 'border-t-2 border-t-blue-500 pt-1' : ''
+          }`}
+        >
+          <div
+            className={`no-print absolute left-0 z-30 flex items-center gap-1 rounded border border-slate-200 bg-white/95 px-1 py-0.5 shadow-sm transition ${
+              placement === 'bottom' ? 'top-full mt-0.5' : 'bottom-full mb-0.5'
+            } ${
+              isBlockSelected
+                ? 'opacity-100'
+                : 'pointer-events-none opacity-0 group-hover/blk:pointer-events-auto group-hover/blk:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100'
+            }`}
+          >
+            {renderBlockOrderControls(block, listBlocks, idxInList, 'حذف النص')}
+            {renderFontSizePill(
+              block.fontSizePt,
+              (nextPt) =>
+                updateBlock(question.id, block.id, { fontSizePt: nextPt }),
+              'تغيير حجم خط هذا النص فقط',
+              26,
+            )}
+          </div>
+          <RichMathText
+            multiline
             value={block.text}
             onFocus={() =>
-              selectBlock({ questionId: question.id, blockId: block.id }, false)
+              selectBlock({ questionId: question.id, blockId: block.id }, true)
             }
-            onChange={(e) =>
-              updateBlock(question.id, block.id, { text: e.target.value })
+            onChange={(nextText) =>
+              updateBlock(question.id, block.id, { text: nextText })
             }
-            className={`no-print w-full resize-none border border-transparent bg-transparent px-1 py-0.5 leading-snug text-slate-900 focus:border-blue-300 focus:bg-blue-50/30 focus:outline-none ${textSizeClass}`}
+            className={`leading-snug text-slate-900 ${textSizeClass}`}
+            notationMode={notationMode}
+            textNumeralSystem={numeralSystem}
+            mathNumeralSystem={mathNumeralSystem}
           />
-          <p
-            className={`hidden whitespace-pre-wrap leading-snug text-slate-900 print:block ${textSizeClass}`}
-          >
-            {formatNumber(block.text, numeralSystem)}
-          </p>
         </div>
       );
     }
@@ -1112,24 +1508,77 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
       const rendered = renderMathToHtml(block.latex, {
         displayMode: block.display === 'block',
         notationMode,
-        numeralSystem,
+        numeralSystem: mathNumeralSystem,
       });
+      const placement = blockBarPlacement[block.id] ?? 'top';
       return (
         <div
           key={block.id}
+          {...dndProps}
+          onMouseEnter={(e) =>
+            updateBlockBarPlacement(block.id, e.currentTarget)
+          }
+          style={
+            block.fontSizePt ? { fontSize: `${block.fontSizePt}pt` } : undefined
+          }
           onClick={(e) => {
             e.stopPropagation();
+            updateBlockBarPlacement(block.id, e.currentTarget);
             selectBlock({ questionId: question.id, blockId: block.id }, true);
           }}
-          title="انقر لتحرير المعادلة باللوحة العربية"
-          className={`cursor-pointer border px-3 py-1.5 transition print:border-transparent print:bg-transparent ${
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            openEquationEditor({
+              kind: 'math-block',
+              questionId: question.id,
+              blockId: block.id,
+            });
+          }}
+          title="انقر مرتين لفتح محرر المعادلات البصري"
+          className={`group/math relative cursor-pointer border px-3 py-1.5 transition print:border-transparent print:bg-transparent ${
             block.display === 'block' ? 'text-center' : 'mx-1 inline-block'
+          } ${
+            isDropHere ? 'border-t-2 border-t-blue-500' : ''
           } ${
             isBlockSelected
               ? 'border-blue-600 bg-blue-50/40 ring-1 ring-blue-600 print:ring-0'
               : 'border-transparent hover:border-blue-300 hover:bg-slate-50/70'
           }`}
         >
+          <div
+            className={`no-print absolute right-0 z-20 flex items-center gap-1 rounded border border-slate-200 bg-white/95 px-1 py-0.5 shadow-sm transition ${
+              placement === 'bottom' ? 'top-full mt-0.5' : 'bottom-full mb-0.5'
+            } ${
+              isBlockSelected
+                ? 'opacity-100'
+                : 'pointer-events-none opacity-0 group-hover/math:pointer-events-auto group-hover/math:opacity-100'
+            }`}
+          >
+            <button
+              type="button"
+              title="تعديل المعادلة"
+              onClick={(e) => {
+                e.stopPropagation();
+                openEquationEditor({
+                  kind: 'math-block',
+                  questionId: question.id,
+                  blockId: block.id,
+                });
+              }}
+              className="flex items-center gap-1 rounded bg-blue-700 px-1.5 py-0.5 text-[10px] font-bold text-white shadow-xs hover:bg-blue-800"
+            >
+              <FunctionSquare className="h-3 w-3" />
+              <span>تعديل</span>
+            </button>
+            {renderBlockOrderControls(block, listBlocks, idxInList, 'حذف المعادلة')}
+            {renderFontSizePill(
+              block.fontSizePt,
+              (nextPt) =>
+                updateBlock(question.id, block.id, { fontSizePt: nextPt }),
+              'تغيير حجم خط هذه المعادلة فقط',
+              32,
+            )}
+          </div>
           <div
             className={notationMode === 'arabic' ? 'math-rtl' : 'math-ltr'}
             dangerouslySetInnerHTML={{ __html: rendered.html }}
@@ -1139,21 +1588,45 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
     }
 
     if (block.type === 'graph') {
-      const graph = generateGraphSvg(block, notationMode, numeralSystem);
+      const graph = generateGraphSvg(block, notationMode, mathNumeralSystem);
+      const gAlignClass =
+        block.align === 'right'
+          ? 'ml-auto mr-0'
+          : block.align === 'left'
+            ? 'mr-auto ml-0'
+            : 'mx-auto';
       return (
         <figure
           key={block.id}
+          {...dndProps}
           onClick={(e) => {
             e.stopPropagation();
             selectBlock({ questionId: question.id, blockId: block.id }, true);
           }}
-          title="انقر لتعديل الدالة أو حدود المحاور"
-          className={`mx-auto ${DENSITY_FIGURE_WIDTH[density]} cursor-pointer border p-1.5 transition print:border-transparent print:bg-transparent ${
+          style={{
+            width: block.widthPx ? `${block.widthPx}px` : undefined,
+          }}
+          title="انقر لتعديل الدالة أو اسحب لتحديد موضعها بجانب النص"
+          className={`group/fig relative z-10 ${gAlignClass} ${
+            block.widthPx ? '' : DENSITY_FIGURE_WIDTH[density]
+          } cursor-pointer border p-0.5 transition print:border-transparent print:bg-transparent ${
+            isDropHere ? 'border-t-2 border-t-blue-500' : ''
+          } ${
             isBlockSelected
-              ? 'border-teal-700 bg-teal-50/20 ring-1 ring-teal-700 print:ring-0'
-              : 'border-slate-200 hover:border-teal-500'
+              ? 'border-teal-700 bg-teal-50/15 ring-1 ring-teal-700 print:ring-0'
+              : 'border-transparent hover:border-teal-400'
           }`}
         >
+          <div
+            className={`no-print absolute right-1 top-1 z-20 flex flex-wrap items-center gap-1 rounded border border-slate-200 bg-white/95 px-1 py-0.5 shadow-xs transition ${
+              isBlockSelected
+                ? 'opacity-100'
+                : 'opacity-0 group-hover/fig:opacity-100'
+            }`}
+          >
+            {renderFigurePlacementControls(block.id)}
+            {renderBlockOrderControls(block, listBlocks, idxInList, 'حذف الرسم البياني')}
+          </div>
           <div
             className="[&>svg]:mx-auto [&>svg]:h-auto [&>svg]:max-w-full"
             dangerouslySetInnerHTML={{ __html: graph.svg }}
@@ -1168,72 +1641,81 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
     }
 
     const isResizingThisFig = figureResizePreview?.blockId === block.id;
-    const previewBlock: GeometryBlock = isResizingThisFig
-      ? {
-          ...block,
-          widthPx: figureResizePreview.widthPx,
-          heightPx: figureResizePreview.heightPx,
-        }
-      : block;
-    const geomSvg = generateGeometrySvg(previewBlock, notationMode, numeralSystem);
-    const hasCustomFigWidth = previewBlock.widthPx !== undefined;
+    const activeWidthPx = isResizingThisFig
+      ? figureResizePreview.widthPx
+      : (block.widthPx ?? 260);
+    const previewBlock: GeometryBlock = {
+      ...block,
+      widthPx: activeWidthPx,
+      heightPx: undefined,
+    };
+    const geomSvg = generateGeometrySvg(previewBlock, notationMode, mathNumeralSystem);
+    const geomAlignClass =
+      block.align === 'right'
+        ? 'ml-auto mr-0'
+        : block.align === 'left'
+          ? 'mr-auto ml-0'
+          : 'mx-auto';
 
     return (
       <figure
         key={block.id}
+        {...dndProps}
         onClick={(e) => {
           e.stopPropagation();
           selectBlock({ questionId: question.id, blockId: block.id }, true);
         }}
-        title="انقر لتعديل الشكل أو اسحب الحواف لتغيير الحجم"
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          openGeometryEditor({ questionId: question.id, blockId: block.id });
+        }}
+        title="انقر مرتين لتعديل الرسم، أو اسحب الزاوية لتكبير/تصغير الشكل مباشرة"
         style={{
-          width: hasCustomFigWidth ? `${previewBlock.widthPx}px` : undefined,
+          width: `${activeWidthPx}px`,
           maxWidth: '100%',
         }}
-        className={`group/fig relative mx-auto ${
-          hasCustomFigWidth ? '' : DENSITY_FIGURE_WIDTH[density]
-        } cursor-pointer border p-1.5 transition print:border-transparent print:bg-transparent ${
-          isBlockSelected
-            ? 'border-teal-700 bg-teal-50/20 ring-1 ring-teal-700 print:ring-0'
-            : 'border-slate-200 hover:border-teal-500'
+        className={`group/fig relative z-10 my-0 ${geomAlignClass} cursor-pointer bg-transparent p-0 transition ${
+          isDropHere ? 'border-t-2 border-t-blue-500 pt-1' : ''
         }`}
       >
         <div
-          className="[&>svg]:mx-auto [&>svg]:h-auto [&>svg]:max-w-full"
+          className={`no-print absolute right-0 top-0 z-20 flex flex-wrap items-center gap-1 transition ${
+            isBlockSelected
+              ? 'opacity-100'
+              : 'opacity-0 group-hover/fig:opacity-100'
+          }`}
+        >
+          <button
+            type="button"
+            title="فتح نافذة الرسم الهندسي الحر"
+            onClick={(e) => {
+              e.stopPropagation();
+              openGeometryEditor({ questionId: question.id, blockId: block.id });
+            }}
+            className="flex items-center gap-1 rounded bg-teal-700/95 px-1.5 py-0.5 text-[10px] font-bold text-white shadow-xs hover:bg-teal-800"
+          >
+            <PencilRuler className="h-3 w-3" />
+            <span>تعديل الرسم</span>
+          </button>
+          {renderFigurePlacementControls(block.id)}
+          {renderBlockOrderControls(block, listBlocks, idxInList, 'حذف الشكل الهندسي')}
+        </div>
+        <div
+          className="[&>svg]:block [&>svg]:h-auto [&>svg]:w-full"
           dangerouslySetInnerHTML={{ __html: geomSvg }}
         />
         {block.caption && (
-          <figcaption className="mt-1 text-center text-xs font-medium text-slate-600">
+          <figcaption className="mt-0.5 text-center text-xs font-medium text-slate-600">
             {formatNumber(block.caption, numeralSystem)}
           </figcaption>
         )}
 
-        {/* Horizontal & vertical drag-resize handles for geometry figure */}
+        {/* Single direct proportional corner-scale grip (hover/selected only) */}
         <div
-          onPointerDown={(e) => startGeometryResize(e, block, 'width')}
+          onPointerDown={(e) => startGeometryResize(e, block)}
           onClick={(e) => e.stopPropagation()}
-          title="اسحب لتغيير عرض الشكل أفقياً"
-          className={`no-print absolute bottom-3 left-0 top-3 z-10 w-1.5 cursor-ew-resize transition hover:bg-teal-600/80 ${
-            isBlockSelected
-              ? 'bg-teal-500/40 opacity-100'
-              : 'opacity-0 group-hover/fig:opacity-100'
-          }`}
-        />
-        <div
-          onPointerDown={(e) => startGeometryResize(e, block, 'height')}
-          onClick={(e) => e.stopPropagation()}
-          title="اسحب لتغيير ارتفاع الشكل عمودياً"
-          className={`no-print absolute bottom-0 left-3 right-3 z-10 h-1.5 cursor-ns-resize transition hover:bg-teal-600/80 ${
-            isBlockSelected
-              ? 'bg-teal-500/40 opacity-100'
-              : 'opacity-0 group-hover/fig:opacity-100'
-          }`}
-        />
-        <div
-          onPointerDown={(e) => startGeometryResize(e, block, 'both')}
-          onClick={(e) => e.stopPropagation()}
-          title="اسحب لتغيير العرض والارتفاع معاً"
-          className={`no-print absolute bottom-0 left-0 z-20 h-3 w-3 cursor-nesw-resize border-b-2 border-l-2 border-teal-700 bg-white transition ${
+          title="اسحب لتكبير أو تصغير الشكل نفسه مباشرة"
+          className={`no-print absolute -bottom-1 -left-1 z-20 h-3.5 w-3.5 cursor-nesw-resize rounded-full border-2 border-teal-700 bg-white shadow-xs transition hover:scale-125 ${
             isBlockSelected
               ? 'opacity-100'
               : 'opacity-0 group-hover/fig:opacity-100'
@@ -1241,9 +1723,8 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
         />
 
         {isResizingThisFig && (
-          <div className="no-print absolute bottom-1 right-1 z-20 bg-teal-800 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
-            {formatNumber(previewBlock.widthPx ?? 380, numeralSystem)} ×{' '}
-            {formatNumber(previewBlock.heightPx ?? 250, numeralSystem)}
+          <div className="no-print absolute bottom-1 right-1 z-20 rounded bg-teal-800 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
+            {formatNumber(activeWidthPx, numeralSystem)} px
           </div>
         )}
       </figure>
@@ -1261,133 +1742,9 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
 
   const interactiveSection = (
     <>
-      {/* MCQ Settings & Options */}
+      {/* MCQ Options (settings live in Sidebar QuestionInspector) */}
       {question.type === 'mcq' && question.mcqOptions && (
         <div className="mt-3 space-y-2.5">
-          <div className="no-print flex flex-wrap items-center gap-x-4 gap-y-1.5 border border-slate-200 bg-slate-50/90 px-2.5 py-1.5 text-[11px] text-slate-700">
-            <div className="flex items-center gap-1">
-              <span className="font-semibold text-slate-600">الخيارات:</span>
-              <div className="flex border border-slate-300 bg-white">
-                {MCQ_COUNT_CHOICES.map((count) => {
-                  const active = question.mcqOptions!.length === count;
-                  return (
-                    <button
-                      key={count}
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setMcqOptionCount(question.id, count);
-                      }}
-                      className={`px-1.5 py-0.5 font-bold transition ${
-                        active
-                          ? 'bg-blue-700 text-white'
-                          : 'text-slate-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      {formatNumber(count, numeralSystem)}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1">
-              <span className="font-semibold text-slate-600">الترقيم:</span>
-              <div className="flex border border-slate-300 bg-white">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    updateMcqConfig(question.id, { mcqLabelStyle: 'alpha' });
-                  }}
-                  className={`px-2 py-0.5 font-semibold transition ${
-                    labelStyle === 'alpha'
-                      ? 'bg-blue-700 text-white'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  {notationMode === 'arabic' ? 'أ، ب، ج' : 'A, B, C'}
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    updateMcqConfig(question.id, { mcqLabelStyle: 'numeric' });
-                  }}
-                  className={`px-2 py-0.5 font-semibold transition ${
-                    labelStyle === 'numeric'
-                      ? 'bg-blue-700 text-white'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  {numeralSystem === 'eastern' ? '١، ٢، ٣' : '1, 2, 3'}
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1">
-              <span className="font-semibold text-slate-600">التوزيع:</span>
-              <div className="flex border border-slate-300 bg-white">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    updateMcqConfig(question.id, { mcqLayout: 'grid' });
-                  }}
-                  className={`px-2 py-0.5 font-semibold transition ${
-                    layoutMode === 'grid'
-                      ? 'bg-teal-700 text-white'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  شبكة
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    updateMcqConfig(question.id, { mcqLayout: 'flow' });
-                  }}
-                  className={`px-2 py-0.5 font-semibold transition ${
-                    layoutMode === 'flow'
-                      ? 'bg-teal-700 text-white'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  أفقي مرن
-                </button>
-              </div>
-            </div>
-
-            {layoutMode === 'grid' && (
-              <div className="flex items-center gap-1">
-                <span className="font-semibold text-slate-600">الأعمدة:</span>
-                <div className="flex border border-slate-300 bg-white">
-                  {MCQ_COLUMN_CHOICES.map((cols) => {
-                    const active = columns === cols;
-                    return (
-                      <button
-                        key={cols}
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          updateMcqConfig(question.id, { mcqColumns: cols });
-                        }}
-                        className={`px-1.5 py-0.5 font-bold transition ${
-                          active
-                            ? 'bg-teal-700 text-white'
-                            : 'text-slate-600 hover:bg-slate-100'
-                        }`}
-                      >
-                        {formatNumber(cols, numeralSystem)}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-
           {editingOption && (
             <div
               onClick={(e) => e.stopPropagation()}
@@ -1400,6 +1757,7 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
                   labelStyle,
                   notationMode,
                   numeralSystem,
+                  mcqAlphabet,
                 )}
                 ):
               </span>
@@ -1437,11 +1795,44 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
                     })
                   }
                   placeholder="مثال: 3 أو \frac{1}{2}"
-                  className="w-32 border border-slate-300 bg-white px-2 py-1 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                  className="w-28 border border-slate-300 bg-white px-2 py-1 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
                 />
+                <button
+                  type="button"
+                  onClick={() =>
+                    openEquationEditor({
+                      kind: 'mcq-option',
+                      questionId: question.id,
+                      optionId: editingOption.id,
+                    })
+                  }
+                  className="flex items-center gap-1 bg-blue-700 px-2 py-1 text-[11px] font-bold text-white hover:bg-blue-800"
+                >
+                  <FunctionSquare className="h-3 w-3" />
+                  <span>محرر بصري</span>
+                </button>
               </div>
 
               <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMcqCorrectOption(question.id, editingOption.id)
+                  }
+                  className={`flex items-center gap-1 border px-2 py-1 text-xs font-semibold transition ${
+                    editingOption.isCorrect
+                      ? 'border-rose-600 bg-rose-600 text-white'
+                      : 'border-slate-300 bg-white text-slate-700 hover:border-rose-500 hover:text-rose-700'
+                  }`}
+                >
+                  <Check className="h-3 w-3" />
+                  <span>
+                    {editingOption.isCorrect
+                      ? 'الإجابة الصحيحة'
+                      : 'تعيين كإجابة صحيحة'}
+                  </span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() =>
@@ -1493,191 +1884,359 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
                 labelStyle,
                 notationMode,
                 numeralSystem,
+                mcqAlphabet,
               );
               const mathHtml = opt.latex
                 ? renderMathToHtml(opt.latex, {
                     displayMode: false,
                     notationMode,
-                    numeralSystem,
+                    numeralSystem: mathNumeralSystem,
                   }).html
                 : '';
               const isEditing = editingOptionId === opt.id;
               const hasContent = Boolean(opt.text || opt.latex);
+              const showAsCorrect =
+                viewMode === 'answer-key' && Boolean(opt.isCorrect);
 
               return (
-                <button
+                <div
                   key={opt.id}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={(e) => {
                     e.stopPropagation();
                     selectQuestion(question.id);
                     setEditingOptionId(opt.id);
                   }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      selectQuestion(question.id);
+                      setEditingOptionId(opt.id);
+                    }
+                  }}
                   title="انقر لتعديل أو حذف هذا الخيار"
-                  className={`min-w-0 cursor-pointer overflow-hidden border px-2 py-1.5 text-right transition print:border-transparent print:bg-transparent print:px-0 print:py-0.5 ${
+                  className={`min-w-0 cursor-pointer overflow-hidden border px-2 py-1.5 text-right transition ${
+                    showAsCorrect
+                      ? 'border-rose-500 bg-rose-50/90 font-bold text-rose-800 print:border-rose-500 print:bg-rose-50 print:px-2 print:py-1 print:text-rose-800'
+                      : 'print:border-transparent print:bg-transparent print:px-0 print:py-0.5'
+                  } ${
                     layoutMode === 'flow'
                       ? 'inline-flex items-center gap-2'
-                      : 'flex items-center gap-2'
+                      : 'flex items-center justify-between gap-2'
                   } ${
                     isEditing
                       ? 'border-blue-600 bg-blue-50/50 ring-1 ring-blue-600 print:ring-0'
-                      : 'border-slate-200/80 hover:border-blue-400 hover:bg-slate-50/70'
+                      : !showAsCorrect
+                        ? 'border-slate-200/80 hover:border-blue-400 hover:bg-slate-50/70'
+                        : ''
                   }`}
                 >
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center border border-slate-400 text-xs font-bold text-slate-900">
-                    {badge}
-                  </span>
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <span
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center border text-xs font-bold ${
+                        showAsCorrect
+                          ? 'border-rose-600 bg-rose-600 text-white'
+                          : 'border-slate-400 text-slate-900'
+                      }`}
+                    >
+                      {badge}
+                    </span>
 
-                  <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[1em] text-slate-900">
-                    {opt.text ? (
-                      <span>{formatNumber(opt.text, numeralSystem)}</span>
-                    ) : null}
+                    <div
+                      className={`flex min-w-0 flex-wrap items-center gap-1.5 text-[1em] ${
+                        showAsCorrect ? 'text-rose-800' : 'text-slate-900'
+                      }`}
+                    >
+                      {opt.text ? (
+                        <RichMathText
+                          readOnly
+                          value={opt.text}
+                          onChange={() => {}}
+                          notationMode={notationMode}
+                          textNumeralSystem={numeralSystem}
+                          mathNumeralSystem={mathNumeralSystem}
+                        />
+                      ) : null}
 
-                    {opt.latex ? (
-                      <span
-                        className={
-                          notationMode === 'arabic' ? 'math-rtl' : 'math-ltr'
-                        }
-                        dangerouslySetInnerHTML={{ __html: mathHtml }}
-                      />
-                    ) : null}
+                      {opt.latex ? (
+                        <span
+                          className={
+                            notationMode === 'arabic' ? 'math-rtl' : 'math-ltr'
+                          }
+                          dangerouslySetInnerHTML={{ __html: mathHtml }}
+                        />
+                      ) : null}
 
-                    {!hasContent && (
-                      <span className="no-print text-xs text-slate-400">
-                        انقر للتحرير...
-                      </span>
-                    )}
+                      {!hasContent && (
+                        <span className="no-print text-xs text-slate-400">
+                          انقر للتحرير...
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </button>
+
+                  {viewMode === 'answer-key' && (
+                    <button
+                      type="button"
+                      title={
+                        opt.isCorrect
+                          ? 'إلغاء تحديد كإجابة صحيحة'
+                          : 'تحديد كإجابة صحيحة'
+                      }
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setMcqCorrectOption(question.id, opt.id);
+                      }}
+                      className={`no-print shrink-0 border p-1 transition ${
+                        opt.isCorrect
+                          ? 'border-rose-600 bg-rose-600 text-white'
+                          : 'border-slate-300 bg-white text-slate-400 hover:border-rose-500 hover:text-rose-600'
+                      }`}
+                    >
+                      <Check className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
               );
             })}
           </div>
         </div>
       )}
 
-      {/* True / False Table */}
-      {question.type === 'true-false' && question.trueFalseItems && (
-        <div className="mt-3 space-y-2">
-          <table className="w-full border-collapse border border-slate-800 text-[0.92em]">
-            <thead>
-              <tr className="bg-slate-100 text-slate-900 print:bg-white">
-                <th className="w-10 border border-slate-800 px-2 py-1.5 text-center font-bold">
-                  م
-                </th>
-                <th className="border border-slate-800 px-3 py-1.5 text-right font-bold">
-                  العبارة
-                </th>
-                <th className="w-14 border border-slate-800 px-2 py-1.5 text-center font-bold">
-                  صح
-                </th>
-                <th className="w-14 border border-slate-800 px-2 py-1.5 text-center font-bold">
-                  خطأ
-                </th>
-                <th className="no-print w-8 border border-slate-800 px-1 py-1.5 text-center" />
-              </tr>
-            </thead>
-            <tbody>
-              {question.trueFalseItems.map((item, tfIdx) => (
-                <tr key={item.id}>
-                  <td className="border border-slate-800 px-2 py-1.5 text-center font-bold text-slate-800">
-                    {formatNumber(tfIdx + 1, numeralSystem)}
-                  </td>
-                  <td className="border border-slate-800 px-2 py-1 text-right">
-                    <input
-                      type="text"
-                      value={item.statement}
-                      onChange={(e) =>
-                        updateTrueFalseItem(
-                          question.id,
-                          item.id,
-                          e.target.value,
-                        )
-                      }
-                      className="no-print w-full bg-transparent text-[1em] text-slate-900 focus:bg-blue-50/40 focus:outline-none"
-                    />
-                    <span className="hidden text-[1em] text-slate-900 print:inline">
-                      {formatNumber(item.statement, numeralSystem)}
-                    </span>
-                  </td>
-                  <td className="border border-slate-800 px-2 py-1.5 text-center text-sm text-slate-800">
-                    ☐
-                  </td>
-                  <td className="border border-slate-800 px-2 py-1.5 text-center text-sm text-slate-800">
-                    ☐
-                  </td>
-                  <td className="no-print border border-slate-800 px-1 py-1 text-center">
-                    {question.trueFalseItems!.length > 1 && (
-                      <button
-                        type="button"
-                        title="حذف العبارة"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          deleteTrueFalseItem(question.id, item.id);
-                        }}
-                        className="text-rose-500 hover:text-rose-700"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </td>
+      {/* True / False Table (settings live in Sidebar QuestionInspector) */}
+      {question.type === 'true-false' && question.trueFalseItems && (() => {
+        const tfStyle = question.trueFalseStyle ?? 'two-col';
+        return (
+          <div className="mt-3 space-y-2">
+            <table className="w-full border-collapse border border-slate-800 text-[0.92em]">
+              <thead>
+                <tr className="bg-slate-100 text-slate-900 print:bg-white">
+                  <th className="w-10 border border-slate-800 px-2 py-1.5 text-center font-bold">
+                    م
+                  </th>
+                  <th className="border border-slate-800 px-3 py-1.5 text-right font-bold">
+                    العبارة
+                  </th>
+                  {tfStyle === 'single-col' ? (
+                    <th className="w-20 border border-slate-800 px-2 py-1.5 text-center font-bold">
+                      الإجابة
+                    </th>
+                  ) : (
+                    <>
+                      <th className="w-14 border border-slate-800 px-2 py-1.5 text-center font-bold">
+                        صح
+                      </th>
+                      <th className="w-14 border border-slate-800 px-2 py-1.5 text-center font-bold">
+                        خطأ
+                      </th>
+                    </>
+                  )}
+                  <th className="no-print w-8 border border-slate-800 px-1 py-1.5 text-center" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {question.trueFalseItems.map((item, tfIdx) => (
+                  <tr key={item.id}>
+                    <td className="border border-slate-800 px-2 py-1.5 text-center font-bold text-slate-800">
+                      {formatNumber(tfIdx + 1, numeralSystem)}
+                    </td>
+                    <td className="border border-slate-800 px-2 py-1 text-right">
+                      <RichMathText
+                        value={item.statement}
+                        onChange={(val) =>
+                          updateTrueFalseItem(question.id, item.id, val)
+                        }
+                        className="text-[1em] text-slate-900"
+                        notationMode={notationMode}
+                        textNumeralSystem={numeralSystem}
+                        mathNumeralSystem={mathNumeralSystem}
+                      />
+                    </td>
+                    {tfStyle === 'single-col' ? (
+                      <td
+                        onClick={(e) => {
+                          if (viewMode !== 'answer-key') return;
+                          e.stopPropagation();
+                          const next =
+                            item.correctAnswer === undefined
+                              ? true
+                              : item.correctAnswer === true
+                                ? false
+                                : undefined;
+                          setTrueFalseAnswer(question.id, item.id, next);
+                        }}
+                        title={
+                          viewMode === 'answer-key'
+                            ? 'انقر للتبديل: صح ← خطأ ← فارغ'
+                            : undefined
+                        }
+                        className={`border border-slate-800 px-2 py-1.5 text-center text-sm ${
+                          viewMode === 'answer-key'
+                            ? 'cursor-pointer hover:bg-rose-50'
+                            : 'text-slate-700'
+                        }`}
+                      >
+                        {viewMode === 'answer-key' ? (
+                          item.correctAnswer === true ? (
+                            <span className="font-bold text-rose-700">صح</span>
+                          ) : item.correctAnswer === false ? (
+                            <span className="font-bold text-rose-700">خطأ</span>
+                          ) : (
+                            <span className="no-print text-xs text-slate-400">
+                              حدد...
+                            </span>
+                          )
+                        ) : (
+                          '(   )'
+                        )}
+                      </td>
+                    ) : (
+                      <>
+                        <td
+                          onClick={(e) => {
+                            if (viewMode !== 'answer-key') return;
+                            e.stopPropagation();
+                            setTrueFalseAnswer(
+                              question.id,
+                              item.id,
+                              item.correctAnswer === true ? undefined : true,
+                            );
+                          }}
+                          title={
+                            viewMode === 'answer-key'
+                              ? 'انقر لتحديد الإجابة: صح'
+                              : undefined
+                          }
+                          className={`border border-slate-800 px-2 py-1.5 text-center text-sm ${
+                            viewMode === 'answer-key'
+                              ? 'cursor-pointer hover:bg-rose-50'
+                              : 'text-slate-800'
+                          }`}
+                        >
+                          {viewMode === 'answer-key' &&
+                          item.correctAnswer === true ? (
+                            <span className="font-bold text-rose-700">✓ صح</span>
+                          ) : (
+                            '☐'
+                          )}
+                        </td>
+                        <td
+                          onClick={(e) => {
+                            if (viewMode !== 'answer-key') return;
+                            e.stopPropagation();
+                            setTrueFalseAnswer(
+                              question.id,
+                              item.id,
+                              item.correctAnswer === false ? undefined : false,
+                            );
+                          }}
+                          title={
+                            viewMode === 'answer-key'
+                              ? 'انقر لتحديد الإجابة: خطأ'
+                              : undefined
+                          }
+                          className={`border border-slate-800 px-2 py-1.5 text-center text-sm ${
+                            viewMode === 'answer-key'
+                              ? 'cursor-pointer hover:bg-rose-50'
+                              : 'text-slate-800'
+                          }`}
+                        >
+                          {viewMode === 'answer-key' &&
+                          item.correctAnswer === false ? (
+                            <span className="font-bold text-rose-700">✗ خطأ</span>
+                          ) : (
+                            '☐'
+                          )}
+                        </td>
+                      </>
+                    )}
+                    <td className="no-print border border-slate-800 px-1 py-1 text-center">
+                      {question.trueFalseItems!.length > 1 && (
+                        <button
+                          type="button"
+                          title="حذف العبارة"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteTrueFalseItem(question.id, item.id);
+                          }}
+                          className="text-rose-500 hover:text-rose-700"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
 
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              addTrueFalseItem(question.id);
-            }}
-            className="no-print flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>إضافة عبارة</span>
-          </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                addTrueFalseItem(question.id);
+              }}
+              className="no-print flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>إضافة عبارة</span>
+            </button>
+          </div>
+        );
+      })()}
+
+      {/* Grouped MCQ Table */}
+      {question.type === 'mcq-group' && (
+        <div className="mt-2">
+          <McqGroupCard question={question} isSelected={isQuestionSelected} />
         </div>
       )}
 
-      {/* Dotted Answer Lines for Essay Questions */}
-      {question.type === 'essay' && showAnswerLines && (
+      {/* Matching Table */}
+      {question.type === 'matching' && (
+        <div className="mt-2">
+          <MatchingCard question={question} isSelected={isQuestionSelected} />
+        </div>
+      )}
+
+      {/* Fill in the Blank */}
+      {question.type === 'fill-blank' && (
+        <div className="mt-2">
+          <FillBlankCard question={question} isSelected={isQuestionSelected} />
+        </div>
+      )}
+
+      {/* Essay Answer Key vs Dotted Student Answer Lines */}
+      {question.type === 'essay' && viewMode === 'answer-key' && (
+        <div className="mt-3 border-r-4 border-rose-600 bg-rose-50/70 p-2.5 text-sm text-rose-900 print:bg-rose-50">
+          <div className="mb-1 text-xs font-bold text-rose-800">
+            الإجابة النموذجية:
+          </div>
+          <RichMathText
+            multiline
+            value={question.modelAnswer ?? ''}
+            onChange={(val) => updateQuestionModelAnswer(question.id, val)}
+            placeholder="أضف الإجابة النموذجية أو خطوات الحل المختصرة..."
+            className="text-rose-900"
+            notationMode={notationMode}
+            textNumeralSystem={numeralSystem}
+            mathNumeralSystem={mathNumeralSystem}
+          />
+        </div>
+      )}
+
+      {question.type === 'essay' &&
+        viewMode === 'student' &&
+        showAnswerLines &&
+        (question.answerLines ?? 0) > 0 && (
         <div className={DENSITY_ANSWER_SPACE[density]}>
-          {Array.from({ length: question.answerLines ?? 2 }).map((_, i) => (
+          {Array.from({ length: question.answerLines ?? 0 }).map((_, i) => (
             <div
               key={i}
               className="h-3 border-b border-dotted border-slate-400"
             />
           ))}
-          <div className="no-print flex items-center gap-2 text-[11px] text-slate-400 opacity-0 transition group-hover:opacity-100">
-            <span>أسطر الإجابة:</span>
-            <button
-              type="button"
-              onClick={() =>
-                updateQuestionAnswerLines(
-                  question.id,
-                  (question.answerLines ?? 2) - 1,
-                )
-              }
-              className="border border-slate-300 px-1.5 text-slate-700 hover:bg-slate-100"
-            >
-              −
-            </button>
-            <span className="text-slate-700">
-              {formatNumber(question.answerLines ?? 2, numeralSystem)}
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                updateQuestionAnswerLines(
-                  question.id,
-                  (question.answerLines ?? 2) + 1,
-                )
-              }
-              className="border border-slate-300 px-1.5 text-slate-700 hover:bg-slate-100"
-            >
-              +
-            </button>
-          </div>
         </div>
       )}
     </>
@@ -1698,14 +2257,85 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
       }`}
     >
       {resizeHandles}
+      {figureDropZone && (
+        <div
+          className={`no-print pointer-events-none absolute z-30 flex items-center justify-center border-2 border-dashed border-teal-600 bg-teal-100/55 text-xs font-bold text-teal-900 ${
+            figureDropZone.zone === 'left'
+              ? 'bottom-2 left-2 top-8 w-[34%]'
+              : figureDropZone.zone === 'right'
+                ? 'bottom-2 right-2 top-8 w-[34%]'
+                : figureDropZone.zone === 'top'
+                  ? 'left-2 right-2 top-8 h-16'
+                  : 'bottom-2 left-2 right-2 h-16'
+          }`}
+        >
+          <span>
+            {figureDropZone.zone === 'left'
+              ? 'وضع الشكل يسار النص (يتقلص النص يميناً)'
+              : figureDropZone.zone === 'right'
+                ? 'وضع الشكل يمين النص (يتقلص النص يساراً)'
+                : figureDropZone.zone === 'top'
+                  ? 'وضع الشكل أعلى النص'
+                  : 'وضع الشكل أسفل النص'}
+          </span>
+        </div>
+      )}
 
       {/* Question Header Row */}
       <div className={`${DENSITY_HEADER_MB[density]} flex flex-wrap items-center justify-between gap-2`}>
         <div className="flex items-center gap-2">
           {dragHandle}
-          <h3 className="text-[1.03em] font-bold text-slate-950">
-            السؤال {ordinal}:
-          </h3>
+          {(() => {
+            const defaultHeading = `السؤال ${ordinal}:`;
+            const headingValue = question.titleText ?? defaultHeading;
+            const headingStyle: React.CSSProperties | undefined =
+              question.titleFontSizePt
+                ? { fontSize: `${question.titleFontSizePt}pt` }
+                : undefined;
+            return (
+              <>
+                <div
+                  style={headingStyle}
+                  className="no-print inline-grid max-w-full items-center text-[1.03em] font-bold text-slate-950"
+                >
+                  <span
+                    aria-hidden
+                    className="invisible col-start-1 row-start-1 whitespace-pre px-1"
+                  >
+                    {headingValue || defaultHeading}
+                  </span>
+                  <input
+                    type="text"
+                    value={headingValue}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      selectQuestionHeading(question.id);
+                    }}
+                    onFocus={(e) => {
+                      e.stopPropagation();
+                      selectQuestionHeading(question.id);
+                    }}
+                    onChange={(e) =>
+                      updateQuestionFields(question.id, {
+                        titleText: e.target.value,
+                      })
+                    }
+                    placeholder={defaultHeading}
+                    title="انقر لتعديل عبارة رقم السؤال"
+                    className="col-start-1 row-start-1 w-full min-w-[3ch] rounded-xs bg-transparent px-1 font-bold text-slate-950 hover:bg-blue-50/40 focus:bg-blue-50/70 focus:outline-none"
+                  />
+                </div>
+                {headingValue.trim() !== '' && (
+                  <h3
+                    style={headingStyle}
+                    className="hidden text-[1.03em] font-bold text-slate-950 print:block"
+                  >
+                    {formatNumber(headingValue, numeralSystem)}
+                  </h3>
+                )}
+              </>
+            );
+          })()}
           {showPoints && (
             <div className="flex items-center gap-1 border border-slate-300 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-700 print:border-slate-500 print:bg-white">
               <span className="print:hidden">(</span>
@@ -1728,156 +2358,45 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
           )}
         </div>
 
-        {/* Question Action Toolbar (screen only) */}
-        <div className="no-print flex flex-wrap items-center gap-1 opacity-85 transition group-hover:opacity-100">
-          {resetSizeBtn}
-          <button
-            type="button"
-            title="إضافة نص"
-            onClick={(e) => {
-              e.stopPropagation();
-              quickAdd('text');
-            }}
-            className="border border-slate-200 bg-white p-1 text-slate-600 hover:border-blue-500 hover:text-blue-700"
-          >
-            <Type className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            title="إضافة معادلة"
-            onClick={(e) => {
-              e.stopPropagation();
-              quickAdd('math');
-            }}
-            className="border border-slate-200 bg-white p-1 text-slate-600 hover:border-blue-500 hover:text-blue-700"
-          >
-            <FunctionSquare className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            title="إضافة رسم دالة"
-            onClick={(e) => {
-              e.stopPropagation();
-              quickAdd('graph');
-            }}
-            className="border border-slate-200 bg-white p-1 text-slate-600 hover:border-teal-600 hover:text-teal-700"
-          >
-            <LineChart className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            title="إضافة شكل هندسي"
-            onClick={(e) => {
-              e.stopPropagation();
-              quickAdd('geometry');
-            }}
-            className="border border-slate-200 bg-white p-1 text-slate-600 hover:border-teal-600 hover:text-teal-700"
-          >
-            <Triangle className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            type="button"
-            title={
-              question.layout === 'two-column'
-                ? 'التبديل إلى عرض متتابع (عمود واحد)'
-                : 'تخطيط عمودين (النص يميناً والرسم يساراً)'
-            }
-            onClick={(e) => {
-              e.stopPropagation();
-              updateQuestionFields(question.id, {
-                layout:
-                  question.layout === 'two-column' ? 'stack' : 'two-column',
-              });
-            }}
-            className={`border p-1 transition ${
-              question.layout === 'two-column'
-                ? 'border-teal-700 bg-teal-50 text-teal-800'
-                : 'border-slate-200 bg-white text-slate-600 hover:border-teal-600 hover:text-teal-700'
-            }`}
-          >
-            <Columns2 className="h-3.5 w-3.5" />
-          </button>
-
-          <span className="mx-0.5 h-4 w-px bg-slate-300" />
-
-          <button
-            type="button"
-            title="تحريك لأعلى"
-            disabled={index === 0}
-            onClick={(e) => {
-              e.stopPropagation();
-              moveQuestion(question.id, 'up');
-            }}
-            className="border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-          >
-            <ArrowUp className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            title="تحريك لأسفل"
-            disabled={index === totalQuestions - 1}
-            onClick={(e) => {
-              e.stopPropagation();
-              moveQuestion(question.id, 'down');
-            }}
-            className="border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-          >
-            <ArrowDown className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            title="تكرار السؤال"
-            onClick={(e) => {
-              e.stopPropagation();
-              duplicateQuestion(question.id);
-            }}
-            className="border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100"
-          >
-            <Copy className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            title="حفظ في بنك أسئلتي"
-            onClick={(e) => {
-              e.stopPropagation();
-              saveQuestionToBank(question.id);
-            }}
-            className="border border-slate-200 bg-white p-1 text-teal-700 hover:bg-teal-50"
-          >
-            <BookmarkPlus className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            title="حذف السؤال"
-            onClick={(e) => {
-              e.stopPropagation();
-              deleteQuestion(question.id);
-            }}
-            className="border border-slate-200 bg-white p-1 text-rose-600 hover:bg-rose-50"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+        {/* Minimal Question Action Strip (full controls in Sidebar QuestionInspector) */}
+        <div
+          className={`no-print flex items-center gap-1 transition ${
+            isQuestionSelected
+              ? 'opacity-100'
+              : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+          }`}
+        >
+          {renderMinimalActions('حذف السؤال')}
         </div>
       </div>
 
       {/* Content Blocks (2-Column vs Stacked) */}
       {useTwoColumn ? (
-        <div className="flex flex-col items-start gap-4 md:flex-row">
+        <div
+          className={`flex items-start gap-3 ${
+            question.figureSide === 'right' ? 'flex-row-reverse' : 'flex-row'
+          }`}
+        >
           <div className={`min-w-0 flex-1 ${DENSITY_BLOCK_SPACE[density]}`}>
-            {textMathBlocks.map(renderContentBlock)}
+            {textMathBlocks.map((b, bIdx) =>
+              renderContentBlock(b, textMathBlocks, bIdx),
+            )}
             {interactiveSection}
           </div>
           <div
-            className={`w-full shrink-0 md:w-auto md:max-w-[65%] ${DENSITY_BLOCK_SPACE[density]}`}
+            className={`relative z-10 max-w-[65%] shrink-0 ${DENSITY_BLOCK_SPACE[density]}`}
           >
-            {visualBlocks.map(renderContentBlock)}
+            {visualBlocks.map((b, bIdx) =>
+              renderContentBlock(b, visualBlocks, bIdx),
+            )}
           </div>
         </div>
       ) : (
         <>
           <div className={DENSITY_BLOCK_SPACE[density]}>
-            {question.blocks.map(renderContentBlock)}
+            {question.blocks.map((b, bIdx) =>
+              renderContentBlock(b, question.blocks, bIdx),
+            )}
           </div>
           {interactiveSection}
         </>

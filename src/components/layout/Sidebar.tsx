@@ -1,5 +1,7 @@
 import React from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Bookmark,
   CheckCircle2,
   CheckSquare,
@@ -9,36 +11,69 @@ import {
   Heading2,
   Info,
   LineChart,
+  Link2,
+  ListChecks,
   PanelTop,
+  PenLine,
   PlusCircle,
   Scissors,
   SlidersHorizontal,
+  Table,
+  TableProperties,
   Trash2,
   Triangle,
   Type,
+  X,
 } from 'lucide-react';
+import { createStarterScene } from '../../engines/geometry/scene';
 import { formatNumber } from '../../engines/math/rtlMapper';
 import {
   createId,
   isGradedQuestion,
   useExamStore,
 } from '../../store/useExamStore';
-import type {
-  ExamDensity,
-  ExamFontSize,
-  PageBlockPreset,
+import {
+  resolveFontSizePt,
+  type ExamDensity,
+  type PageBlockPreset,
 } from '../../types/exam';
 import { PAGE_BLOCK_PRESETS } from '../editor/pagePresets';
 import { GeometryInspector } from '../geometry/GeometryInspector';
 import { GraphInspector } from '../graph/GraphInspector';
 import { ArabicMathKeyboard } from '../math/ArabicMathKeyboard';
+import { QuestionInspector } from './QuestionInspector';
+
+const ARABIC_ORDINALS = [
+  'الأول',
+  'الثاني',
+  'الثالث',
+  'الرابع',
+  'الخامس',
+  'السادس',
+  'السابع',
+  'الثامن',
+  'التاسع',
+  'العاشر',
+];
+
+const BLOCK_FOCUS_LABEL: Record<'text' | 'math' | 'graph' | 'geometry', string> = {
+  text: 'تحرير الفقرة النصية',
+  math: 'تحرير المعادلة الرياضية',
+  graph: 'تحرير راسم الدالة',
+  geometry: 'تحرير الشكل الهندسي',
+};
 
 const PRESET_ICON: Record<PageBlockPreset, React.ReactNode> = {
   essay: <FileText className="h-4 w-4 text-blue-700" />,
   mcq: <CheckSquare className="h-4 w-4 text-teal-700" />,
+  'mcq-group': <ListChecks className="h-4 w-4 text-teal-700" />,
   'true-false': <CheckCircle2 className="h-4 w-4 text-blue-700" />,
+  matching: <Link2 className="h-4 w-4 text-teal-700" />,
+  'fill-blank': <PenLine className="h-4 w-4 text-blue-700" />,
   'two-column-geometry': <Columns2 className="h-4 w-4 text-teal-700" />,
   'exam-header': <PanelTop className="h-4 w-4 text-blue-700" />,
+  'grading-table': <TableProperties className="h-4 w-4 text-slate-700" />,
+  'custom-table': <Table className="h-4 w-4 text-teal-700" />,
   'section-header': <Heading2 className="h-4 w-4 text-slate-700" />,
   instructions: <Info className="h-4 w-4 text-slate-700" />,
   'page-break': <Scissors className="h-4 w-4 text-slate-700" />,
@@ -49,17 +84,23 @@ export const Sidebar: React.FC = () => {
   const questionBank = useExamStore((s) => s.questionBank);
   const selectedQuestionId = useExamStore((s) => s.selectedQuestionId);
   const selectedBlock = useExamStore((s) => s.selectedBlock);
+  const editTarget = useExamStore((s) => s.editTarget);
   const activeSidebarTab = useExamStore((s) => s.activeSidebarTab);
 
   const setActiveSidebarTab = useExamStore((s) => s.setActiveSidebarTab);
+  const selectQuestion = useExamStore((s) => s.selectQuestion);
   const setActiveDrag = useExamStore((s) => s.setActiveDrag);
   const insertPageBlock = useExamStore((s) => s.insertPageBlock);
   const addBlock = useExamStore((s) => s.addBlock);
   const updateBlock = useExamStore((s) => s.updateBlock);
+  const reorderBlock = useExamStore((s) => s.reorderBlock);
   const deleteBlock = useExamStore((s) => s.deleteBlock);
+  const updateQuestionFields = useExamStore((s) => s.updateQuestionFields);
   const updateSettings = useExamStore((s) => s.updateSettings);
   const insertQuestionFromBank = useExamStore((s) => s.insertQuestionFromBank);
   const deleteBankQuestion = useExamStore((s) => s.deleteBankQuestion);
+  const openGeometryEditor = useExamStore((s) => s.openGeometryEditor);
+  const openEquationEditor = useExamStore((s) => s.openEquationEditor);
 
   const selectedQ = doc.questions.find((q) => q.id === selectedQuestionId);
   const targetQuestion =
@@ -88,11 +129,9 @@ export const Sidebar: React.FC = () => {
         text: 'نص توضيحي إضافي للسؤال...',
       });
     } else if (type === 'math') {
-      addBlock(targetQuestion.id, {
-        id: createId('blk'),
-        type: 'math',
-        display: 'block',
-        latex: '\\frac{a}{b} + \\sqrt{x}',
+      openEquationEditor({
+        kind: 'new-math-block',
+        questionId: targetQuestion.id,
       });
     } else if (type === 'graph') {
       addBlock(targetQuestion.id, {
@@ -108,15 +147,13 @@ export const Sidebar: React.FC = () => {
         caption: 'تمثيل بياني للدالة',
       });
     } else {
+      const blkId = createId('blk');
       addBlock(targetQuestion.id, {
-        id: createId('blk'),
+        id: blkId,
         type: 'geometry',
-        template: 'right-triangle',
-        params: { a: 6, b: 8 },
-        showDimensions: true,
-        showAngles: true,
-        caption: 'شكل هندسي',
+        scene: createStarterScene('right-triangle', doc.settings.notationMode),
       });
+      openGeometryEditor({ questionId: targetQuestion.id, blockId: blkId });
     }
   };
 
@@ -330,23 +367,23 @@ export const Sidebar: React.FC = () => {
               {/* Paper Font Size */}
               <div>
                 <span className="mb-1 block text-[11px] font-semibold text-slate-600">
-                  حجم خط الورقة
+                  حجم خط الورقة (pt)
                 </span>
                 <div className="grid grid-cols-4 border border-slate-300 bg-white text-[11px]">
                   {(
                     [
-                      ['xs', 'صغير جداً'],
-                      ['sm', 'صغير'],
-                      ['md', 'متوسط'],
-                      ['lg', 'كبير'],
-                    ] as Array<[ExamFontSize, string]>
-                  ).map(([val, lbl]) => {
-                    const active = (doc.settings.fontSize ?? 'sm') === val;
+                      [10, '١٠pt'],
+                      [12, '١٢pt'],
+                      [14, '١٤pt'],
+                      [16, '١٦pt'],
+                    ] as Array<[number, string]>
+                  ).map(([ptVal, lbl]) => {
+                    const active = resolveFontSizePt(doc.settings) === ptVal;
                     return (
                       <button
-                        key={val}
+                        key={ptVal}
                         type="button"
-                        onClick={() => updateSettings({ fontSize: val })}
+                        onClick={() => updateSettings({ fontSizePt: ptVal })}
                         className={`py-1 font-semibold transition ${
                           active
                             ? 'bg-blue-700 text-white'
@@ -419,94 +456,342 @@ export const Sidebar: React.FC = () => {
         )}
 
         {activeSidebarTab === 'edit' && (
-          <div>
-            {!activeBlockObj || !selectedBlock ? (
+          <div className="space-y-3">
+            {!selectedQ ? (
               <div className="border border-dashed border-slate-300 bg-slate-50 p-5 text-center">
                 <p className="text-xs font-semibold text-slate-700">
-                  انقر على أي معادلة أو رسم دالة أو شكل هندسي داخل ورقة A4 لتعديله هنا.
+                  انقر على أي سؤال أو عنصر في ورقة A4 لتحريره هنا، أو أضف سؤالاً جديداً من تبويب «إضافة».
                 </p>
               </div>
-            ) : activeBlockObj.type === 'text' ? (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold text-slate-700">
-                    تحرير الفقرة النصية
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      deleteBlock(selectedBlock.questionId, activeBlockObj.id)
-                    }
-                    className="flex items-center gap-1 text-xs text-rose-600 hover:text-rose-700"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>حذف</span>
-                  </button>
-                </div>
-                <textarea
-                  rows={5}
-                  value={activeBlockObj.text}
-                  onChange={(e) =>
-                    updateBlock(selectedBlock.questionId, activeBlockObj.id, {
-                      text: e.target.value,
-                    })
-                  }
-                  className="w-full border border-slate-300 bg-white p-2.5 text-sm leading-relaxed text-slate-900 focus:border-blue-600 focus:outline-none"
-                />
-                <div>
-                  <span className="mb-1 block text-[11px] font-semibold text-slate-600">
-                    حجم خط هذه الفقرة
-                  </span>
-                  <div className="grid grid-cols-5 border border-slate-300 bg-white text-[10.5px]">
-                    {(
-                      [
-                        [undefined, 'تلقائي'],
-                        ['xs', '١١'],
-                        ['sm', '١٣'],
-                        ['md', '١٥'],
-                        ['lg', '١٧'],
-                      ] as Array<[ExamFontSize | undefined, string]>
-                    ).map(([val, lbl]) => {
-                      const active = activeBlockObj.fontSize === val;
-                      return (
-                        <button
-                          key={lbl}
-                          type="button"
-                          onClick={() =>
-                            updateBlock(
-                              selectedBlock.questionId,
-                              activeBlockObj.id,
-                              { fontSize: val },
-                            )
+            ) : editTarget === 'heading' ? (() => {
+              const gradedList = doc.questions.filter((q) =>
+                isGradedQuestion(q.type),
+              );
+              const gradedNum =
+                gradedList.findIndex((q) => q.id === selectedQ.id) + 1;
+              const defaultOrdinal =
+                ARABIC_ORDINALS[gradedNum - 1] ??
+                `رقم ${formatNumber(gradedNum, doc.settings.numeralSystem)}`;
+              const defaultHeading = `السؤال ${defaultOrdinal}:`;
+              const pageFontPt = resolveFontSizePt(doc.settings);
+
+              return (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px]">
+                    <span className="font-bold text-slate-800">
+                      عبارة رقم السؤال
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => selectQuestion(selectedQ.id, true)}
+                      className="font-bold text-blue-700 hover:underline"
+                    >
+                      ← إعدادات السؤال
+                    </button>
+                  </div>
+
+                  <div className="space-y-3 border border-slate-200 bg-slate-50/70 p-3">
+                    <div>
+                      <span className="mb-1 block text-[11px] font-semibold text-slate-600">
+                        نص عبارة رقم السؤال:
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="text"
+                          value={selectedQ.titleText ?? defaultHeading}
+                          onChange={(e) =>
+                            updateQuestionFields(selectedQ.id, {
+                              titleText: e.target.value,
+                            })
                           }
-                          className={`py-1 font-semibold transition ${
-                            active
-                              ? 'bg-blue-700 text-white'
-                              : 'text-slate-700 hover:bg-slate-100'
-                          }`}
+                          placeholder={defaultHeading}
+                          className="min-w-0 flex-1 border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:border-blue-600 focus:outline-none"
+                        />
+                        {selectedQ.titleText !== undefined && (
+                          <button
+                            type="button"
+                            title="إرجاع الترقيم التلقائي"
+                            onClick={() =>
+                              updateQuestionFields(selectedQ.id, {
+                                titleText: undefined,
+                              })
+                            }
+                            className="border border-rose-200 bg-rose-50 px-2 py-1.5 text-rose-600 hover:bg-rose-100"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="mb-1 block text-[11px] font-semibold text-slate-600">
+                        حجم خط عبارة السؤال:
+                      </span>
+                      <div className="flex items-center gap-1 border border-slate-300 bg-white p-1 text-xs">
+                        <button
+                          type="button"
+                          title="تصغير خط عبارة السؤال"
+                          onClick={() =>
+                            updateQuestionFields(selectedQ.id, {
+                              titleFontSizePt: Math.max(
+                                8,
+                                (selectedQ.titleFontSizePt ??
+                                  selectedQ.fontSizePt ??
+                                  pageFontPt) - 1,
+                              ),
+                            })
+                          }
+                          className="border border-slate-200 bg-slate-50 px-2 py-0.5 font-bold text-slate-700 hover:bg-slate-100"
                         >
-                          {lbl}
+                          أ−
                         </button>
-                      );
-                    })}
+                        <select
+                          value={selectedQ.titleFontSizePt ?? ''}
+                          onChange={(e) =>
+                            updateQuestionFields(selectedQ.id, {
+                              titleFontSizePt: e.target.value
+                                ? Number(e.target.value)
+                                : undefined,
+                            })
+                          }
+                          className="min-w-0 flex-1 border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-bold text-slate-900"
+                        >
+                          <option value="">تلقائي (تابع للسؤال)</option>
+                          {[8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28].map(
+                            (pt) => (
+                              <option key={pt} value={pt}>
+                                {pt}pt
+                              </option>
+                            ),
+                          )}
+                        </select>
+                        <button
+                          type="button"
+                          title="تكبير خط عبارة السؤال"
+                          onClick={() =>
+                            updateQuestionFields(selectedQ.id, {
+                              titleFontSizePt: Math.min(
+                                28,
+                                (selectedQ.titleFontSizePt ??
+                                  selectedQ.fontSizePt ??
+                                  pageFontPt) + 1,
+                              ),
+                            })
+                          }
+                          className="border border-slate-200 bg-slate-50 px-2 py-0.5 font-bold text-slate-700 hover:bg-slate-100"
+                        >
+                          أ+
+                        </button>
+                        {selectedQ.titleFontSizePt !== undefined && (
+                          <button
+                            type="button"
+                            title="إرجاع لحجم خط السؤال"
+                            onClick={() =>
+                              updateQuestionFields(selectedQ.id, {
+                                titleFontSizePt: undefined,
+                              })
+                            }
+                            className="border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-rose-600 hover:bg-rose-100"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ) : activeBlockObj.type === 'math' ? (
-              <ArabicMathKeyboard
-                questionId={selectedBlock.questionId}
-                block={activeBlockObj}
-              />
-            ) : activeBlockObj.type === 'graph' ? (
-              <GraphInspector
-                questionId={selectedBlock.questionId}
-                block={activeBlockObj}
-              />
-            ) : (
-              <GeometryInspector
-                questionId={selectedBlock.questionId}
-                block={activeBlockObj}
-              />
+              );
+            })() : editTarget === 'block' &&
+              activeBlockObj &&
+              selectedBlock?.questionId === selectedQ.id ? (() => {
+              const blkIdx = selectedQ.blocks.findIndex(
+                (b) => b.id === activeBlockObj.id,
+              );
+              return (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px]">
+                    <span className="font-bold text-slate-800">
+                      {BLOCK_FOCUS_LABEL[activeBlockObj.type]}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => selectQuestion(selectedQ.id, true)}
+                      className="font-bold text-blue-700 hover:underline"
+                    >
+                      ← إعدادات السؤال
+                    </button>
+                  </div>
+
+                  {activeBlockObj.type === 'text' ? (
+                    <div className="space-y-3 border border-slate-200 bg-slate-50/70 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-700">
+                          الفقرة النصية
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {selectedQ.blocks.length > 1 && (
+                            <>
+                              <button
+                                type="button"
+                                title="تحريك لأعلى"
+                                disabled={blkIdx <= 0}
+                                onClick={() => {
+                                  const prev = selectedQ.blocks[blkIdx - 1];
+                                  if (prev) {
+                                    reorderBlock(
+                                      selectedQ.id,
+                                      activeBlockObj.id,
+                                      prev.id,
+                                    );
+                                  }
+                                }}
+                                className="border border-slate-300 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-35"
+                              >
+                                <ArrowUp className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                title="تحريك لأسفل"
+                                disabled={
+                                  blkIdx === -1 ||
+                                  blkIdx >= selectedQ.blocks.length - 1
+                                }
+                                onClick={() => {
+                                  const next = selectedQ.blocks[blkIdx + 1];
+                                  if (next) {
+                                    reorderBlock(
+                                      selectedQ.id,
+                                      activeBlockObj.id,
+                                      next.id,
+                                    );
+                                  }
+                                }}
+                                className="border border-slate-300 bg-white p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-35"
+                              >
+                                <ArrowDown className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                title="حذف الفقرة"
+                                onClick={() =>
+                                  deleteBlock(
+                                    selectedBlock.questionId,
+                                    activeBlockObj.id,
+                                  )
+                                }
+                                className="border border-slate-300 bg-white p-1 text-rose-600 hover:bg-rose-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <textarea
+                        rows={5}
+                        value={activeBlockObj.text}
+                        onChange={(e) =>
+                          updateBlock(
+                            selectedBlock.questionId,
+                            activeBlockObj.id,
+                            {
+                              text: e.target.value,
+                            },
+                          )
+                        }
+                        className="w-full border border-slate-300 bg-white p-2.5 text-sm leading-relaxed text-slate-900 focus:border-blue-600 focus:outline-none"
+                      />
+                      <div>
+                        <span className="mb-1 block text-[11px] font-semibold text-slate-600">
+                          حجم خط هذه الفقرة
+                        </span>
+                        <div className="flex items-center gap-1 border border-slate-300 bg-white p-1 text-xs">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateBlock(
+                                selectedBlock.questionId,
+                                activeBlockObj.id,
+                                {
+                                  fontSizePt: Math.max(
+                                    8,
+                                    (activeBlockObj.fontSizePt ??
+                                      resolveFontSizePt(doc.settings)) - 1,
+                                  ),
+                                },
+                              )
+                            }
+                            className="border border-slate-200 bg-slate-50 px-2 py-0.5 font-bold text-slate-700 hover:bg-slate-100"
+                          >
+                            أ−
+                          </button>
+                          <select
+                            value={activeBlockObj.fontSizePt ?? ''}
+                            onChange={(e) =>
+                              updateBlock(
+                                selectedBlock.questionId,
+                                activeBlockObj.id,
+                                {
+                                  fontSizePt: e.target.value
+                                    ? Number(e.target.value)
+                                    : undefined,
+                                },
+                              )
+                            }
+                            className="min-w-0 flex-1 border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-bold text-slate-900"
+                          >
+                            <option value="">تلقائي (خط الصفحة)</option>
+                            {[9, 10, 11, 12, 13, 14, 16, 18, 20, 24].map(
+                              (pt) => (
+                                <option key={pt} value={pt}>
+                                  {pt}pt
+                                </option>
+                              ),
+                            )}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateBlock(
+                                selectedBlock.questionId,
+                                activeBlockObj.id,
+                                {
+                                  fontSizePt: Math.min(
+                                    26,
+                                    (activeBlockObj.fontSizePt ??
+                                      resolveFontSizePt(doc.settings)) + 1,
+                                  ),
+                                },
+                              )
+                            }
+                            className="border border-slate-200 bg-slate-50 px-2 py-0.5 font-bold text-slate-700 hover:bg-slate-100"
+                          >
+                            أ+
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : activeBlockObj.type === 'math' ? (
+                    <ArabicMathKeyboard
+                      questionId={selectedBlock.questionId}
+                      block={activeBlockObj}
+                    />
+                  ) : activeBlockObj.type === 'graph' ? (
+                    <GraphInspector
+                      questionId={selectedBlock.questionId}
+                      block={activeBlockObj}
+                    />
+                  ) : (
+                    <GeometryInspector
+                      questionId={selectedBlock.questionId}
+                      block={activeBlockObj}
+                    />
+                  )}
+                </div>
+              );
+            })() : (
+              <QuestionInspector question={selectedQ} />
             )}
           </div>
         )}

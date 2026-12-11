@@ -1,8 +1,10 @@
 import React from 'react';
 import { A4Paper } from './components/editor/A4Paper';
+import { GeometryEditorModal } from './components/geometry/GeometryEditorModal';
 import { MenuBar } from './components/layout/MenuBar';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopToolbar } from './components/layout/TopToolbar';
+import { GlobalEquationModal } from './components/math/GlobalEquationModal';
 
 export const App: React.FC = () => {
   return (
@@ -13,6 +15,8 @@ export const App: React.FC = () => {
         <Sidebar />
         <A4Paper />
       </div>
+      <GeometryEditorModal />
+      <GlobalEquationModal />
     </div>
   );
 };

@@ -261,10 +261,13 @@ export function generateGraphSvg(
   const yAxisLabel = notationMode === 'arabic' ? 'ص' : 'y';
   const clipId = `plot-clip-${Math.abs(Math.round(xMin * 100 + yMax * 17))}`;
 
+  const arrowAttrs = block.showEndArrows
+    ? ' marker-start="url(#curve-arrow)" marker-end="url(#curve-arrow)"'
+    : '';
   const curvesSvg = pathSegments
     .map(
       (d) =>
-        `<path d="${d}" fill="none" stroke="#1D4ED8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+        `<path d="${d}" fill="none" stroke="#1D4ED8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"${arrowAttrs}/>`,
     )
     .join('\n  ');
 
@@ -275,6 +278,9 @@ export function generateGraphSvg(
     </clipPath>
     <marker id="axis-arrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#334155"/>
+    </marker>
+    <marker id="curve-arrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#1D4ED8"/>
     </marker>
   </defs>
   <rect x="0" y="0" width="${width}" height="${height}" fill="#FFFFFF"/>

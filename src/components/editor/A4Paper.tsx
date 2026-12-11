@@ -1,21 +1,15 @@
 import React, { useState } from 'react';
 import { Plus, PlusCircle } from 'lucide-react';
 import { isGradedQuestion, useExamStore } from '../../store/useExamStore';
-import type {
-  ExamDensity,
-  ExamFontSize,
-  PageBlockPreset,
+import {
+  resolveFontSizePt,
+  resolvePageMarginsMm,
+  type ExamDensity,
+  type PageBlockPreset,
 } from '../../types/exam';
 import { ExamHeader } from './ExamHeader';
 import { PAGE_BLOCK_PRESETS } from './pagePresets';
 import { QuestionCard } from './QuestionCard';
-
-const PAPER_FONT_CLASS: Record<ExamFontSize, string> = {
-  xs: 'text-[11px]',
-  sm: 'text-[13px]',
-  md: 'text-[15px]',
-  lg: 'text-[17px]',
-};
 
 const PAPER_DENSITY_CLASS: Record<ExamDensity, string> = {
   compact: 'density-compact',
@@ -49,7 +43,7 @@ const InsertDivider: React.FC<InsertDividerProps> = ({
       onDragOver={onDragOver}
       onDrop={onDrop}
       className={`no-print group/ins relative transition ${
-        isDragging ? 'py-2' : 'py-0.5'
+        isOpen ? 'py-1.5' : isDragging ? 'py-2' : 'h-0.5 py-0'
       } ${
         isDropTarget
           ? 'border-t-2 border-blue-600 bg-blue-50/70'
@@ -58,12 +52,18 @@ const InsertDivider: React.FC<InsertDividerProps> = ({
             : ''
       }`}
     >
-      <div className="flex items-center gap-2">
+      <div
+        className={`flex items-center gap-2 transition-opacity ${
+          isOpen
+            ? 'opacity-100'
+            : isDragging
+              ? 'opacity-100'
+              : 'pointer-events-none absolute inset-x-0 -top-2 z-20 opacity-0 group-hover/ins:pointer-events-auto group-hover/ins:opacity-100'
+        }`}
+      >
         <div
           className={`h-px flex-1 transition ${
-            isOpen
-              ? 'bg-blue-400'
-              : 'bg-slate-200 group-hover/ins:bg-blue-400'
+            isOpen ? 'bg-blue-400' : 'bg-blue-300'
           }`}
         />
         <button
@@ -73,7 +73,7 @@ const InsertDivider: React.FC<InsertDividerProps> = ({
           className={`flex items-center gap-1 border px-1.5 py-0 text-[10px] font-semibold transition ${
             isOpen
               ? 'border-blue-600 bg-blue-700 text-white'
-              : 'border-slate-300 bg-white text-slate-400 hover:border-blue-600 hover:bg-blue-50 hover:text-blue-700 group-hover/ins:border-blue-500 group-hover/ins:text-blue-700'
+              : 'border-blue-300 bg-white text-blue-700 hover:border-blue-600 hover:bg-blue-50'
           }`}
         >
           <Plus className="h-3 w-3" />
@@ -81,9 +81,7 @@ const InsertDivider: React.FC<InsertDividerProps> = ({
         </button>
         <div
           className={`h-px flex-1 transition ${
-            isOpen
-              ? 'bg-blue-400'
-              : 'bg-slate-200 group-hover/ins:bg-blue-400'
+            isOpen ? 'bg-blue-400' : 'bg-blue-300'
           }`}
         />
       </div>
@@ -181,16 +179,25 @@ export const A4Paper: React.FC = () => {
 
   let gradedCounter = 0;
   const isDragging = activeDrag !== null;
-  const fontSize = settings.fontSize ?? 'sm';
+  const fontSizePt = resolveFontSizePt(settings);
+  const { xMm, yMm } = resolvePageMarginsMm(settings);
+  const fontFamilyClass =
+    settings.fontFamily === 'serif' ? 'font-exam' : 'font-arabic';
   const density = settings.density ?? 'compact';
   const showLegacyHeader =
     header.showLegacyHeader !== false &&
     !questions.some((q) => q.type === 'exam-header');
 
   return (
-    <main className="print-container flex-1 overflow-y-auto bg-slate-200/75 p-4 sm:p-8">
+    <main className="print-container flex-1 overflow-y-auto bg-slate-200/75 p-4 sm:p-6">
+      <style>{`@media print { @page { size: A4; margin: ${yMm}mm ${xMm}mm ${Math.max(yMm, 10)}mm ${xMm}mm; } }`}</style>
       <div
-        className={`a4-paper mx-auto ${PAPER_FONT_CLASS[fontSize]} ${PAPER_DENSITY_CLASS[density]}`}
+        style={{
+          fontSize: `${fontSizePt}pt`,
+          lineHeight: settings.lineHeight ?? 1.5,
+          padding: `${yMm}mm ${xMm}mm`,
+        }}
+        className={`a4-paper mx-auto ${fontFamilyClass} ${PAPER_DENSITY_CLASS[density]}`}
         onDragOver={(e) => {
           e.preventDefault();
           e.dataTransfer.dropEffect =
@@ -223,7 +230,7 @@ export const A4Paper: React.FC = () => {
             </button>
           </div>
         ) : (
-          <div className="space-y-1">
+          <div className="space-y-0.5">
             {questions.map((q, idx) => {
               const qNum = isGradedQuestion(q.type)
                 ? ++gradedCounter
@@ -289,7 +296,7 @@ export const A4Paper: React.FC = () => {
           </div>
         )}
 
-        <footer className="mt-10 border-t border-slate-300 pt-3 text-center text-xs font-semibold text-slate-500">
+        <footer className="mt-4 border-t border-slate-300 pt-2 text-center text-xs font-semibold text-slate-500">
           انتهت الأسئلة — مع تمنياتنا لكم بالتوفيق والنجاح
         </footer>
       </div>

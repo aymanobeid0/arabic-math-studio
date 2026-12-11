@@ -1,8 +1,8 @@
 import React, { useRef, useState } from 'react';
-import { Eye, EyeOff, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, FunctionSquare, Trash2 } from 'lucide-react';
 import { renderMathToHtml } from '../../engines/math/mathRenderer';
 import { useExamStore } from '../../store/useExamStore';
-import type { MathBlock } from '../../types/exam';
+import { resolveFontSizePt, type MathBlock } from '../../types/exam';
 
 interface ArabicMathKeyboardProps {
   questionId: string;
@@ -121,8 +121,10 @@ export const ArabicMathKeyboard: React.FC<ArabicMathKeyboardProps> = ({
 }) => {
   const notationMode = useExamStore((s) => s.document.settings.notationMode);
   const numeralSystem = useExamStore((s) => s.document.settings.numeralSystem);
+  const settings = useExamStore((s) => s.document.settings);
   const updateBlock = useExamStore((s) => s.updateBlock);
   const deleteBlock = useExamStore((s) => s.deleteBlock);
+  const openEquationEditor = useExamStore((s) => s.openEquationEditor);
 
   const [activeCat, setActiveCat] = useState<CategoryId>('basic');
   const [showRawLatex, setShowRawLatex] = useState(true);
@@ -171,6 +173,21 @@ export const ArabicMathKeyboard: React.FC<ArabicMathKeyboardProps> = ({
         </button>
       </div>
 
+      <button
+        type="button"
+        onClick={() =>
+          openEquationEditor({
+            kind: 'math-block',
+            questionId,
+            blockId: block.id,
+          })
+        }
+        className="flex w-full items-center justify-center gap-1.5 bg-blue-700 px-3 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-blue-800"
+      >
+        <FunctionSquare className="h-4 w-4" />
+        <span>فتح محرر المعادلات البصري</span>
+      </button>
+
       {/* Live Preview */}
       <div className="border border-slate-200 bg-slate-50 p-3 text-center">
         <div className="mb-1 text-[11px] font-medium text-slate-500">
@@ -209,6 +226,59 @@ export const ArabicMathKeyboard: React.FC<ArabicMathKeyboardProps> = ({
             }`}
           >
             ضمن السطر
+          </button>
+        </div>
+      </div>
+
+      {/* Per-MathBlock Font Size Control */}
+      <div className="border border-slate-200 bg-white p-2">
+        <span className="mb-1 block text-[11px] font-semibold text-slate-600">
+          حجم خط هذه المعادلة
+        </span>
+        <div className="flex items-center gap-1 text-xs">
+          <button
+            type="button"
+            onClick={() =>
+              updateBlock(questionId, block.id, {
+                fontSizePt: Math.max(
+                  8,
+                  (block.fontSizePt ?? resolveFontSizePt(settings)) - 1,
+                ),
+              })
+            }
+            className="border border-slate-200 bg-slate-50 px-2 py-0.5 font-bold text-slate-700 hover:bg-slate-100"
+          >
+            أ−
+          </button>
+          <select
+            value={block.fontSizePt ?? ''}
+            onChange={(e) =>
+              updateBlock(questionId, block.id, {
+                fontSizePt: e.target.value ? Number(e.target.value) : undefined,
+              })
+            }
+            className="min-w-0 flex-1 border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-bold text-slate-900"
+          >
+            <option value="">تلقائي (خط الصفحة)</option>
+            {[9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28].map((pt) => (
+              <option key={pt} value={pt}>
+                {pt}pt
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() =>
+              updateBlock(questionId, block.id, {
+                fontSizePt: Math.min(
+                  32,
+                  (block.fontSizePt ?? resolveFontSizePt(settings)) + 1,
+                ),
+              })
+            }
+            className="border border-slate-200 bg-slate-50 px-2 py-0.5 font-bold text-slate-700 hover:bg-slate-100"
+          >
+            أ+
           </button>
         </div>
       </div>

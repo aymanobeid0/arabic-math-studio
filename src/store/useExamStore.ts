@@ -1,4 +1,9 @@
 import { create } from 'zustand';
+import { createStarterScene } from '../engines/geometry/scene';
+import {
+  createExamFromPreset,
+  type ExamPresetId,
+} from '../engines/presets/examPresets';
 import {
   getResolvedHeaderColumns,
   isGradedQuestion,
@@ -8,11 +13,17 @@ import {
   type ExamHeaderData,
   type ExamQuestion,
   type ExamSettings,
+  type ExamViewMode,
+  type FillBlankItem,
+  type GeometryBlock,
+  type GraphBlock,
   type HeaderAlign,
   type HeaderColumn,
   type HeaderColumnCount,
   type HeaderLine,
+  type MatchingPair,
   type McqColumnCount,
+  type McqGroupItem,
   type McqLabelStyle,
   type McqLayoutMode,
   type McqOption,
@@ -129,8 +140,9 @@ export function createSampleExam(): ExamDocument {
       {
         id: 'q_3',
         type: 'essay',
+        layout: 'two-column',
         points: 4,
-        answerLines: 2,
+        answerLines: 1,
         blocks: [
           {
             id: 'b_3_1',
@@ -146,10 +158,7 @@ export function createSampleExam(): ExamDocument {
           {
             id: 'b_3_3',
             type: 'geometry',
-            template: 'right-triangle',
-            params: { a: 6, b: 8 },
-            showDimensions: true,
-            showAngles: true,
+            scene: createStarterScene('right-triangle', 'arabic'),
             caption: 'الشكل (٢): مثلث قائم الزاوية في ب',
           },
         ],
@@ -351,9 +360,23 @@ function cloneQuestionWithFreshIds(question: ExamQuestion): ExamQuestion {
     id: createId('q'),
     blocks: question.blocks.map((b) => ({ ...b, id: createId('blk') })),
     mcqOptions: question.mcqOptions?.map((o) => ({ ...o, id: createId('opt') })),
+    mcqGroupItems: question.mcqGroupItems?.map((item) => ({
+      ...item,
+      id: createId('mcqi'),
+      options: item.options.map((o) => ({ ...o, id: createId('opt') })),
+      figure: item.figure ? { ...item.figure, id: createId('fig') } : undefined,
+    })),
     trueFalseItems: question.trueFalseItems?.map((item) => ({
       ...item,
       id: createId('tf'),
+    })),
+    matchingItems: question.matchingItems?.map((item) => ({
+      ...item,
+      id: createId('mp'),
+    })),
+    fillBlankItems: question.fillBlankItems?.map((item) => ({
+      ...item,
+      id: createId('fb'),
     })),
     headerColumns: question.headerColumns?.map((col) => ({
       ...col,
@@ -396,6 +419,101 @@ export function createPageBlock(preset: PageBlockPreset): ExamQuestion {
         ],
       };
 
+    case 'mcq-group':
+      return {
+        id: newQId,
+        type: 'mcq-group',
+        points: 6,
+        groupTitle: 'اختر الإجابة الصحيحة لكل مما يأتي:',
+        mcqLabelStyle: 'alpha',
+        blocks: [],
+        mcqGroupItems: [
+          {
+            id: createId('mcqi'),
+            prompt: 'إذا كان $f(x) = x^2 - 4x + 3$، فما قيمة $f(2)$؟',
+            options: [
+              { id: createId('opt'), text: '$-1$', isCorrect: true },
+              { id: createId('opt'), text: '$1$' },
+              { id: createId('opt'), text: '$3$' },
+              { id: createId('opt'), text: '$0$' },
+            ],
+          },
+          {
+            id: createId('mcqi'),
+            prompt: 'ما حل المعادلة $2x - 6 = 0$؟',
+            options: [
+              { id: createId('opt'), text: '$-3$' },
+              { id: createId('opt'), text: '$3$', isCorrect: true },
+              { id: createId('opt'), text: '$6$' },
+              { id: createId('opt'), text: '$2$' },
+            ],
+          },
+          {
+            id: createId('mcqi'),
+            prompt: 'ما ناتج تبسيط $(x - 1)(x + 4)$؟',
+            options: [
+              { id: createId('opt'), text: '$x^2 + 3x - 4$', isCorrect: true },
+              { id: createId('opt'), text: '$x^2 - 3x - 4$' },
+              { id: createId('opt'), text: '$x^2 + 4x - 1$' },
+              { id: createId('opt'), text: '$x^2 + 5x + 4$' },
+            ],
+          },
+        ],
+      };
+
+    case 'matching':
+      return {
+        id: newQId,
+        type: 'matching',
+        points: 3,
+        groupTitle: 'اكتب حرف الناتج المناسب من العمود (ب) أمام كل فقرة في العمود (أ):',
+        blocks: [],
+        matchingItems: [
+          {
+            id: createId('mp'),
+            leftText: 'حاصل الجمع $(x + 4) + (x - 2)$',
+            rightLabel: 'أ',
+            rightText: '$x + 3$',
+            correctLabel: 'ج',
+          },
+          {
+            id: createId('mp'),
+            leftText: 'خارج قسمة $x^2 + 4x + 3$ على $x + 1$',
+            rightLabel: 'ب',
+            rightText: '$2x$',
+            correctLabel: 'أ',
+          },
+          {
+            id: createId('mp'),
+            leftText: 'العامل المشترك الأكبر للحدين $4x^2$ و $6x$',
+            rightLabel: 'ج',
+            rightText: '$2x + 2$',
+            correctLabel: 'ب',
+          },
+        ],
+      };
+
+    case 'fill-blank':
+      return {
+        id: newQId,
+        type: 'fill-blank',
+        points: 3,
+        groupTitle: 'أكمل الفراغات الآتية بما يناسبها:',
+        blocks: [],
+        fillBlankItems: [
+          {
+            id: createId('fb'),
+            prompt: 'أكمل ناتج الجمع $(3x - 4) + (2x + 1) = $ ........................',
+            answer: '$5x - 3$',
+          },
+          {
+            id: createId('fb'),
+            prompt: 'قيمة $i^2$ تساوي ........................',
+            answer: '$-1$',
+          },
+        ],
+      };
+
     case 'true-false':
       return {
         id: newQId,
@@ -430,7 +548,7 @@ export function createPageBlock(preset: PageBlockPreset): ExamQuestion {
         type: 'essay',
         layout: 'two-column',
         points: 5,
-        answerLines: 2,
+        answerLines: 1,
         blocks: [
           {
             id: createId('blk'),
@@ -446,10 +564,7 @@ export function createPageBlock(preset: PageBlockPreset): ExamQuestion {
           {
             id: createId('blk'),
             type: 'geometry',
-            template: 'right-triangle',
-            params: { a: 6, b: 8 },
-            showDimensions: true,
-            showAngles: true,
+            scene: createStarterScene('right-triangle', 'arabic'),
             caption: 'مثلث قائم الزاوية',
           },
         ],
@@ -508,6 +623,31 @@ export function createPageBlock(preset: PageBlockPreset): ExamQuestion {
         blocks: [],
       };
 
+    case 'grading-table':
+      return {
+        id: newQId,
+        type: 'grading-table',
+        points: 0,
+        blocks: [],
+      };
+
+    case 'custom-table':
+      return {
+        id: newQId,
+        type: 'custom-table',
+        points: 0,
+        groupTitle: '',
+        blocks: [],
+        tableData: {
+          hasHeaderRow: true,
+          rows: [
+            ['العبارات', 'المبررات'],
+            ['$x + 3 = 7$', 'معطى'],
+            ['$x = 4$', 'خاصية الطرح للمساواة'],
+          ],
+        },
+      };
+
     case 'essay':
     default:
       return {
@@ -526,17 +666,34 @@ export function createPageBlock(preset: PageBlockPreset): ExamQuestion {
   }
 }
 
+export type SidebarEditTarget = 'question' | 'heading' | 'block';
+
 export type DragPayload =
   | { kind: 'palette'; preset: PageBlockPreset }
   | { kind: 'question'; id: string };
+
+export interface GeometryEditorTarget {
+  questionId: string;
+  blockId: string;
+  mcqItemId?: string;
+}
+
+export type EquationEditorTarget =
+  | { kind: 'math-block'; questionId: string; blockId: string }
+  | { kind: 'new-math-block'; questionId: string }
+  | { kind: 'mcq-option'; questionId: string; optionId: string };
 
 export interface ExamStoreState {
   document: ExamDocument;
   questionBank: BankQuestion[];
   selectedQuestionId: string | null;
   selectedBlock: SelectedBlockRef | null;
+  editTarget: SidebarEditTarget;
   activeSidebarTab: SidebarTab;
   activeDrag: DragPayload | null;
+  viewMode: ExamViewMode;
+  editingGeometryTarget: GeometryEditorTarget | null;
+  editingEquationTarget: EquationEditorTarget | null;
 
   updateHeader: (patch: Partial<ExamHeaderData>) => void;
   setHeaderColumnCount: (count: HeaderColumnCount) => void;
@@ -550,7 +707,9 @@ export interface ExamStoreState {
   deleteHeaderLine: (colId: string, lineId: string) => void;
   updateSettings: (patch: Partial<ExamSettings>) => void;
   toggleNotationMode: () => void;
+  toggleMcqAlphabet: () => void;
   toggleNumeralSystem: () => void;
+  toggleMathNumeralSystem: () => void;
 
   addQuestion: (type: 'essay' | 'mcq') => void;
   insertPageBlock: (preset: PageBlockPreset, atIndex?: number) => void;
@@ -561,11 +720,22 @@ export interface ExamStoreState {
       Pick<
         ExamQuestion,
         | 'layout'
+        | 'figureSide'
+        | 'groupTitle'
+        | 'trueFalseStyle'
+        | 'matchingColumns'
+        | 'fillBlankColumns'
+        | 'fontSizePt'
+        | 'titleText'
+        | 'titleFontSizePt'
+        | 'tableData'
         | 'sectionTitle'
         | 'sectionSubtitle'
         | 'instructionsText'
         | 'showBorders'
         | 'showStudentStrip'
+        | 'logoDataUrl'
+        | 'logoHeightPx'
       >
     >,
   ) => void;
@@ -601,12 +771,18 @@ export interface ExamStoreState {
   moveQuestion: (questionId: string, direction: 'up' | 'down') => void;
   updateQuestionPoints: (questionId: string, points: number) => void;
   updateQuestionAnswerLines: (questionId: string, lines: number) => void;
+  updateQuestionModelAnswer: (questionId: string, modelAnswer: string) => void;
 
   addTrueFalseItem: (questionId: string) => void;
   updateTrueFalseItem: (
     questionId: string,
     itemId: string,
     statement: string,
+  ) => void;
+  setTrueFalseAnswer: (
+    questionId: string,
+    itemId: string,
+    answer: boolean | undefined,
   ) => void;
   deleteTrueFalseItem: (questionId: string, itemId: string) => void;
 
@@ -617,12 +793,23 @@ export interface ExamStoreState {
     patch: Partial<ContentBlock>,
   ) => void;
   deleteBlock: (questionId: string, blockId: string) => void;
+  moveBlock: (
+    questionId: string,
+    blockId: string,
+    direction: 'up' | 'down',
+  ) => void;
+  reorderBlock: (
+    questionId: string,
+    fromBlockId: string,
+    toBlockId: string,
+  ) => void;
 
   updateMcqOption: (
     questionId: string,
     optionId: string,
     patch: Partial<McqOption>,
   ) => void;
+  setMcqCorrectOption: (questionId: string, optionId: string) => void;
   addMcqOption: (questionId: string) => void;
   deleteMcqOption: (questionId: string, optionId: string) => void;
   updateMcqConfig: (
@@ -635,12 +822,70 @@ export interface ExamStoreState {
   ) => void;
   setMcqOptionCount: (questionId: string, count: number) => void;
 
-  selectQuestion: (questionId: string | null) => void;
+  addMcqGroupItem: (questionId: string) => void;
+  updateMcqGroupItem: (
+    questionId: string,
+    itemId: string,
+    patch: Partial<McqGroupItem>,
+  ) => void;
+  deleteMcqGroupItem: (questionId: string, itemId: string) => void;
+  updateMcqGroupOption: (
+    questionId: string,
+    itemId: string,
+    optionId: string,
+    patch: Partial<McqOption>,
+  ) => void;
+  setMcqGroupCorrectOption: (
+    questionId: string,
+    itemId: string,
+    optionId: string,
+  ) => void;
+  setMcqGroupItemFigure: (
+    questionId: string,
+    itemId: string,
+    figure: GraphBlock | GeometryBlock | undefined,
+  ) => void;
+  setMcqGroupOptionCount: (questionId: string, count: number) => void;
+
+  addMatchingItem: (questionId: string) => void;
+  updateMatchingItem: (
+    questionId: string,
+    itemId: string,
+    patch: Partial<MatchingPair>,
+  ) => void;
+  deleteMatchingItem: (questionId: string, itemId: string) => void;
+
+  addFillBlankItem: (questionId: string) => void;
+  updateFillBlankItem: (
+    questionId: string,
+    itemId: string,
+    patch: Partial<FillBlankItem>,
+  ) => void;
+  deleteFillBlankItem: (questionId: string, itemId: string) => void;
+
+  setCustomTableSize: (questionId: string, rows: number, cols: number) => void;
+  updateCustomTableCell: (
+    questionId: string,
+    rowIdx: number,
+    colIdx: number,
+    value: string,
+  ) => void;
+  toggleCustomTableHeaderRow: (questionId: string) => void;
+
+  selectQuestion: (questionId: string | null, switchToEdit?: boolean) => void;
+  selectQuestionHeading: (questionId: string) => void;
   selectBlock: (ref: SelectedBlockRef | null, switchToEdit?: boolean) => void;
   setActiveSidebarTab: (tab: SidebarTab) => void;
   setActiveDrag: (payload: DragPayload | null) => void;
+  setViewMode: (mode: ExamViewMode) => void;
+  toggleViewMode: () => void;
+  openGeometryEditor: (target: GeometryEditorTarget) => void;
+  closeGeometryEditor: () => void;
+  openEquationEditor: (target: EquationEditorTarget) => void;
+  closeEquationEditor: () => void;
 
   loadDocument: (doc: ExamDocument) => void;
+  applyExamPreset: (presetId: ExamPresetId) => void;
   resetSample: () => void;
   newBlankExam: () => void;
 
@@ -674,8 +919,12 @@ export const useExamStore = create<ExamStoreState>((set, get) => {
           blockId: initialDoc.questions[0].blocks[1].id,
         }
       : null,
+    editTarget: 'question',
     activeSidebarTab: 'add',
     activeDrag: null,
+    viewMode: 'student',
+    editingGeometryTarget: null,
+    editingEquationTarget: null,
 
     updateHeader: (patch) =>
       commitDoc((doc) => ({
@@ -801,6 +1050,18 @@ export const useExamStore = create<ExamStoreState>((set, get) => {
         },
       })),
 
+    toggleMcqAlphabet: () =>
+      commitDoc((doc) => {
+        const current = doc.settings.mcqAlphabet ?? doc.settings.notationMode;
+        return {
+          ...doc,
+          settings: {
+            ...doc.settings,
+            mcqAlphabet: current === 'arabic' ? 'latin' : 'arabic',
+          },
+        };
+      }),
+
     toggleNumeralSystem: () =>
       commitDoc((doc) => ({
         ...doc,
@@ -810,6 +1071,19 @@ export const useExamStore = create<ExamStoreState>((set, get) => {
             doc.settings.numeralSystem === 'eastern' ? 'western' : 'eastern',
         },
       })),
+
+    toggleMathNumeralSystem: () =>
+      commitDoc((doc) => {
+        const current =
+          doc.settings.mathNumeralSystem ?? doc.settings.numeralSystem;
+        return {
+          ...doc,
+          settings: {
+            ...doc.settings,
+            mathNumeralSystem: current === 'eastern' ? 'western' : 'eastern',
+          },
+        };
+      }),
 
     addQuestion: (type) => {
       get().insertPageBlock(type);
@@ -834,6 +1108,8 @@ export const useExamStore = create<ExamStoreState>((set, get) => {
         selectedBlock: firstBlock
           ? { questionId: newQuestion.id, blockId: firstBlock.id }
           : null,
+        editTarget: 'question',
+        activeSidebarTab: 'edit',
       });
     },
 
@@ -867,7 +1143,7 @@ export const useExamStore = create<ExamStoreState>((set, get) => {
             'widthPercent' in patch
               ? patch.widthPercent === undefined
                 ? undefined
-                : Math.max(35, Math.min(100, Math.round(patch.widthPercent)))
+                : Math.max(20, Math.min(100, Math.round(patch.widthPercent)))
               : q.widthPercent;
           const nextHeight =
             'minHeightPx' in patch
@@ -1035,6 +1311,23 @@ export const useExamStore = create<ExamStoreState>((set, get) => {
         ),
       })),
 
+    setTrueFalseAnswer: (questionId, itemId, answer) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) =>
+          q.id === questionId
+            ? {
+                ...q,
+                trueFalseItems: (q.trueFalseItems ?? []).map((item) =>
+                  item.id === itemId
+                    ? { ...item, correctAnswer: answer }
+                    : item,
+                ),
+              }
+            : q,
+        ),
+      })),
+
     deleteTrueFalseItem: (questionId, itemId) =>
       commitDoc((doc) => ({
         ...doc,
@@ -1110,6 +1403,14 @@ export const useExamStore = create<ExamStoreState>((set, get) => {
         ),
       })),
 
+    updateQuestionModelAnswer: (questionId, modelAnswer) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) =>
+          q.id === questionId ? { ...q, modelAnswer } : q,
+        ),
+      })),
+
     addBlock: (questionId, block) => {
       commitDoc((doc) => ({
         ...doc,
@@ -1120,6 +1421,7 @@ export const useExamStore = create<ExamStoreState>((set, get) => {
       set({
         selectedQuestionId: questionId,
         selectedBlock: { questionId, blockId: block.id },
+        editTarget: 'block',
         activeSidebarTab: 'edit',
       });
     },
@@ -1150,9 +1452,40 @@ export const useExamStore = create<ExamStoreState>((set, get) => {
       }));
       const current = get().selectedBlock;
       if (current?.questionId === questionId && current.blockId === blockId) {
-        set({ selectedBlock: null });
+        set({ selectedBlock: null, editTarget: 'question' });
       }
     },
+
+    moveBlock: (questionId, blockId, direction) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) => {
+          if (q.id !== questionId) return q;
+          const idx = q.blocks.findIndex((b) => b.id === blockId);
+          if (idx === -1) return q;
+          const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+          if (targetIdx < 0 || targetIdx >= q.blocks.length) return q;
+          const nextBlocks = [...q.blocks];
+          const [moved] = nextBlocks.splice(idx, 1);
+          nextBlocks.splice(targetIdx, 0, moved);
+          return { ...q, blocks: nextBlocks };
+        }),
+      })),
+
+    reorderBlock: (questionId, fromBlockId, toBlockId) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) => {
+          if (q.id !== questionId) return q;
+          const fromIdx = q.blocks.findIndex((b) => b.id === fromBlockId);
+          const toIdx = q.blocks.findIndex((b) => b.id === toBlockId);
+          if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return q;
+          const nextBlocks = [...q.blocks];
+          const [moved] = nextBlocks.splice(fromIdx, 1);
+          nextBlocks.splice(toIdx, 0, moved);
+          return { ...q, blocks: nextBlocks };
+        }),
+      })),
 
     updateMcqOption: (questionId, optionId, patch) =>
       commitDoc((doc) => ({
@@ -1167,6 +1500,23 @@ export const useExamStore = create<ExamStoreState>((set, get) => {
               }
             : q,
         ),
+      })),
+
+    setMcqCorrectOption: (questionId, optionId) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) => {
+          if (q.id !== questionId) return q;
+          const target = (q.mcqOptions ?? []).find((o) => o.id === optionId);
+          const nextState = !(target?.isCorrect);
+          return {
+            ...q,
+            mcqOptions: (q.mcqOptions ?? []).map((opt) => ({
+              ...opt,
+              isCorrect: opt.id === optionId ? nextState : false,
+            })),
+          };
+        }),
       })),
 
     addMcqOption: (questionId) =>
@@ -1228,12 +1578,348 @@ export const useExamStore = create<ExamStoreState>((set, get) => {
       }));
     },
 
-    selectQuestion: (questionId) => set({ selectedQuestionId: questionId }),
+    addMcqGroupItem: (questionId) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) =>
+          q.id === questionId
+            ? {
+                ...q,
+                mcqGroupItems: [
+                  ...(q.mcqGroupItems ?? []),
+                  {
+                    id: createId('mcqi'),
+                    prompt: 'فقرة جديدة: أوجد قيمة $x$ في المعادلة $x + 2 = 5$',
+                    options: [
+                      { id: createId('opt'), text: '$1$' },
+                      { id: createId('opt'), text: '$3$', isCorrect: true },
+                      { id: createId('opt'), text: '$5$' },
+                      { id: createId('opt'), text: '$7$' },
+                    ],
+                  },
+                ],
+              }
+            : q,
+        ),
+      })),
+
+    updateMcqGroupItem: (questionId, itemId, patch) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) =>
+          q.id === questionId
+            ? {
+                ...q,
+                mcqGroupItems: (q.mcqGroupItems ?? []).map((item) =>
+                  item.id === itemId ? { ...item, ...patch } : item,
+                ),
+              }
+            : q,
+        ),
+      })),
+
+    deleteMcqGroupItem: (questionId, itemId) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) =>
+          q.id === questionId
+            ? {
+                ...q,
+                mcqGroupItems: (q.mcqGroupItems ?? []).filter(
+                  (item) => item.id !== itemId,
+                ),
+              }
+            : q,
+        ),
+      })),
+
+    updateMcqGroupOption: (questionId, itemId, optionId, patch) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) =>
+          q.id === questionId
+            ? {
+                ...q,
+                mcqGroupItems: (q.mcqGroupItems ?? []).map((item) =>
+                  item.id === itemId
+                    ? {
+                        ...item,
+                        options: item.options.map((opt) =>
+                          opt.id === optionId ? { ...opt, ...patch } : opt,
+                        ),
+                      }
+                    : item,
+                ),
+              }
+            : q,
+        ),
+      })),
+
+    setMcqGroupCorrectOption: (questionId, itemId, optionId) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) =>
+          q.id === questionId
+            ? {
+                ...q,
+                mcqGroupItems: (q.mcqGroupItems ?? []).map((item) => {
+                  if (item.id !== itemId) return item;
+                  const target = item.options.find((o) => o.id === optionId);
+                  const nextState = !(target?.isCorrect);
+                  return {
+                    ...item,
+                    options: item.options.map((opt) => ({
+                      ...opt,
+                      isCorrect: opt.id === optionId ? nextState : false,
+                    })),
+                  };
+                }),
+              }
+            : q,
+        ),
+      })),
+
+    setMcqGroupItemFigure: (questionId, itemId, figure) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) =>
+          q.id === questionId
+            ? {
+                ...q,
+                mcqGroupItems: (q.mcqGroupItems ?? []).map((item) =>
+                  item.id === itemId ? { ...item, figure } : item,
+                ),
+              }
+            : q,
+        ),
+      })),
+
+    setMcqGroupOptionCount: (questionId, count) => {
+      const clamped = Math.max(2, Math.min(4, Math.round(count)));
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) => {
+          if (q.id !== questionId || q.type !== 'mcq-group') return q;
+          return {
+            ...q,
+            mcqGroupItems: (q.mcqGroupItems ?? []).map((item) => {
+              const cur = item.options;
+              if (clamped === cur.length) return item;
+              if (clamped < cur.length) {
+                return { ...item, options: cur.slice(0, clamped) };
+              }
+              const extras: McqOption[] = [];
+              for (let i = cur.length; i < clamped; i++) {
+                extras.push({ id: createId('opt'), text: '' });
+              }
+              return { ...item, options: [...cur, ...extras] };
+            }),
+          };
+        }),
+      }));
+    },
+
+    addMatchingItem: (questionId) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) => {
+          if (q.id !== questionId) return q;
+          const letters = ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح'];
+          const nextIdx = (q.matchingItems ?? []).length;
+          return {
+            ...q,
+            matchingItems: [
+              ...(q.matchingItems ?? []),
+              {
+                id: createId('mp'),
+                leftText: 'عبارة جديدة...',
+                rightLabel: letters[nextIdx] ?? String(nextIdx + 1),
+                rightText: 'ناتج جديد...',
+                correctLabel: '',
+              },
+            ],
+          };
+        }),
+      })),
+
+    updateMatchingItem: (questionId, itemId, patch) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) =>
+          q.id === questionId
+            ? {
+                ...q,
+                matchingItems: (q.matchingItems ?? []).map((item) =>
+                  item.id === itemId ? { ...item, ...patch } : item,
+                ),
+              }
+            : q,
+        ),
+      })),
+
+    deleteMatchingItem: (questionId, itemId) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) =>
+          q.id === questionId
+            ? {
+                ...q,
+                matchingItems: (q.matchingItems ?? []).filter(
+                  (item) => item.id !== itemId,
+                ),
+              }
+            : q,
+        ),
+      })),
+
+    addFillBlankItem: (questionId) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) =>
+          q.id === questionId
+            ? {
+                ...q,
+                fillBlankItems: [
+                  ...(q.fillBlankItems ?? []),
+                  {
+                    id: createId('fb'),
+                    prompt: 'فقرة جديدة ........................',
+                    answer: '',
+                  },
+                ],
+              }
+            : q,
+        ),
+      })),
+
+    updateFillBlankItem: (questionId, itemId, patch) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) =>
+          q.id === questionId
+            ? {
+                ...q,
+                fillBlankItems: (q.fillBlankItems ?? []).map((item) =>
+                  item.id === itemId ? { ...item, ...patch } : item,
+                ),
+              }
+            : q,
+        ),
+      })),
+
+    deleteFillBlankItem: (questionId, itemId) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) =>
+          q.id === questionId
+            ? {
+                ...q,
+                fillBlankItems: (q.fillBlankItems ?? []).filter(
+                  (item) => item.id !== itemId,
+                ),
+              }
+            : q,
+        ),
+      })),
+
+    setCustomTableSize: (questionId, rowsCount, colsCount) => {
+      const targetRows = Math.max(1, Math.min(15, Math.round(rowsCount)));
+      const targetCols = Math.max(1, Math.min(8, Math.round(colsCount)));
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) => {
+          if (q.id !== questionId || q.type !== 'custom-table') return q;
+          const prevRows = q.tableData?.rows ?? [['']];
+          const nextRows: string[][] = [];
+          for (let r = 0; r < targetRows; r++) {
+            const srcRow = prevRows[r] ?? [];
+            const row: string[] = [];
+            for (let c = 0; c < targetCols; c++) {
+              row.push(srcRow[c] ?? '');
+            }
+            nextRows.push(row);
+          }
+          return {
+            ...q,
+            tableData: {
+              hasHeaderRow: q.tableData?.hasHeaderRow !== false,
+              rows: nextRows,
+            },
+          };
+        }),
+      }));
+    },
+
+    updateCustomTableCell: (questionId, rowIdx, colIdx, value) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) => {
+          if (q.id !== questionId || q.type !== 'custom-table' || !q.tableData) {
+            return q;
+          }
+          const nextRows = q.tableData.rows.map((row, r) =>
+            r === rowIdx ? row.map((cell, c) => (c === colIdx ? value : cell)) : row,
+          );
+          return {
+            ...q,
+            tableData: { ...q.tableData, rows: nextRows },
+          };
+        }),
+      })),
+
+    toggleCustomTableHeaderRow: (questionId) =>
+      commitDoc((doc) => ({
+        ...doc,
+        questions: doc.questions.map((q) => {
+          if (q.id !== questionId || q.type !== 'custom-table' || !q.tableData) {
+            return q;
+          }
+          return {
+            ...q,
+            tableData: {
+              ...q.tableData,
+              hasHeaderRow: !(q.tableData.hasHeaderRow !== false),
+            },
+          };
+        }),
+      })),
+
+    selectQuestion: (questionId, switchToEdit = true) =>
+      set((state) => {
+        if (!questionId) {
+          return {
+            selectedQuestionId: null,
+            selectedBlock: null,
+            editTarget: 'question',
+          };
+        }
+        const q = state.document.questions.find((item) => item.id === questionId);
+        const keepBlock = state.selectedBlock?.questionId === questionId;
+        const firstBlk = q?.blocks[0];
+        return {
+          selectedQuestionId: questionId,
+          selectedBlock: keepBlock
+            ? state.selectedBlock
+            : firstBlk
+              ? { questionId, blockId: firstBlk.id }
+              : null,
+          editTarget: 'question',
+          activeSidebarTab: switchToEdit ? 'edit' : state.activeSidebarTab,
+        };
+      }),
+
+    selectQuestionHeading: (questionId) =>
+      set({
+        selectedQuestionId: questionId,
+        editTarget: 'heading',
+        activeSidebarTab: 'edit',
+      }),
 
     selectBlock: (ref, switchToEdit = true) =>
       set((state) => ({
         selectedQuestionId: ref ? ref.questionId : state.selectedQuestionId,
         selectedBlock: ref,
+        editTarget: ref ? 'block' : 'question',
         activeSidebarTab:
           ref && switchToEdit ? 'edit' : state.activeSidebarTab,
       })),
@@ -1242,12 +1928,41 @@ export const useExamStore = create<ExamStoreState>((set, get) => {
 
     setActiveDrag: (payload) => set({ activeDrag: payload }),
 
+    setViewMode: (mode) => set({ viewMode: mode }),
+
+    toggleViewMode: () =>
+      set((state) => ({
+        viewMode: state.viewMode === 'student' ? 'answer-key' : 'student',
+      })),
+
+    openGeometryEditor: (target) => set({ editingGeometryTarget: target }),
+
+    closeGeometryEditor: () => set({ editingGeometryTarget: null }),
+
+    openEquationEditor: (target) => set({ editingEquationTarget: target }),
+
+    closeEquationEditor: () => set({ editingEquationTarget: null }),
+
     loadDocument: (doc) => {
       persistDocument(doc);
       set({
         document: doc,
         selectedQuestionId: doc.questions[0]?.id ?? null,
         selectedBlock: null,
+        editingGeometryTarget: null,
+        editingEquationTarget: null,
+      });
+    },
+
+    applyExamPreset: (presetId) => {
+      const presetDoc = createExamFromPreset(presetId);
+      persistDocument(presetDoc);
+      set({
+        document: presetDoc,
+        selectedQuestionId: presetDoc.questions[0]?.id ?? null,
+        selectedBlock: null,
+        editingGeometryTarget: null,
+        editingEquationTarget: null,
       });
     },
 
@@ -1263,6 +1978,8 @@ export const useExamStore = create<ExamStoreState>((set, get) => {
               blockId: sample.questions[0].blocks[1].id,
             }
           : null,
+        editingGeometryTarget: null,
+        editingEquationTarget: null,
       });
     },
 
@@ -1278,6 +1995,8 @@ export const useExamStore = create<ExamStoreState>((set, get) => {
               blockId: blank.questions[0].blocks[0].id,
             }
           : null,
+        editingGeometryTarget: null,
+        editingEquationTarget: null,
       });
     },
 
