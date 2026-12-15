@@ -391,9 +391,9 @@ export const VisualEquationModal: React.FC<VisualEquationModalProps> = ({
       }}
       className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/45 p-3 backdrop-blur-[1px]"
     >
-      <div className="w-full max-w-xl overflow-hidden rounded-lg border border-slate-300 bg-white shadow-2xl">
+      <div className="flex max-h-[94vh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-slate-300 bg-white shadow-2xl">
         {/* Header */}
-        <header className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5">
+        <header className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5">
           <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
             <FunctionSquare className="h-4 w-4 text-blue-700" />
             <span>
@@ -409,7 +409,7 @@ export const VisualEquationModal: React.FC<VisualEquationModalProps> = ({
           </button>
         </header>
 
-        <div className="space-y-3 p-4">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
           {/* Large Live Visual Preview */}
           <div className="flex min-h-[76px] items-center justify-center rounded border border-blue-200 bg-blue-50/30 px-4 py-3 text-xl text-slate-900">
             {preview ? (

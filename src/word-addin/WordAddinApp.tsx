@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Edit3, FunctionSquare, Plus, RefreshCw } from 'lucide-react';
 import { VisualEquationModal } from '../components/math/VisualEquationModal';
 import {
@@ -6,6 +6,7 @@ import {
   decodeMathAltText,
   encodeMathAltText,
   renderArabicMathToPng,
+  type MathImageMetadata,
 } from '../engines/export/mathImageRenderer';
 import { renderMathToHtml } from '../engines/math/mathRenderer';
 import type { NumeralSystem } from '../types/exam';
@@ -23,6 +24,14 @@ interface WordRange {
     items: WordInlinePicture[];
     load: (props: string | string[]) => void;
   };
+  paragraphs?: {
+    getFirst: () => {
+      inlinePictures: {
+        items: WordInlinePicture[];
+        load: (props: string | string[]) => void;
+      };
+    };
+  };
   insertInlinePictureFromBase64: (
     base64EncodedImage: string,
     insertLocation: 'Replace' | 'Before' | 'After' | 'Start' | 'End',
@@ -39,6 +48,22 @@ interface WordContext {
 declare global {
   interface Window {
     Office?: {
+      EventType?: {
+        DocumentSelectionChanged?: string;
+      };
+      context?: {
+        document?: {
+          addHandlerAsync?: (
+            eventType: string,
+            handler: () => void,
+            callback?: (result: { status: string }) => void,
+          ) => void;
+          removeHandlerAsync?: (
+            eventType: string,
+            options: { handler: () => void },
+          ) => void;
+        };
+      };
       onReady?: (
         cb: (info: { host?: string; platform?: string }) => void,
       ) => Promise<void>;
@@ -49,9 +74,17 @@ declare global {
   }
 }
 
+type SelectionInspection =
+  | { status: 'equation'; meta: MathImageMetadata }
+  | { status: 'non-math-picture' }
+  | { status: 'no-picture' };
+
 export const WordAddinApp: React.FC = () => {
   const [officeReady, setOfficeReady] = useState(false);
   const [inWordHost, setInWordHost] = useState(false);
+  const [listenerActive, setListenerActive] = useState(false);
+  const [autoOpenOnSelect, setAutoOpenOnSelect] = useState(true);
+
   const [numeralSystem, setNumeralSystem] = useState<NumeralSystem>('eastern');
   const [fontSizePt, setFontSizePt] = useState<number>(13);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -62,15 +95,136 @@ export const WordAddinApp: React.FC = () => {
   const [isEditingSelected, setIsEditingSelected] = useState(false);
   const [lastLatex, setLastLatex] = useState('\\sqrt{x + 4}');
 
+  const autoOpenRef = useRef(autoOpenOnSelect);
+  const busyRef = useRef(busy);
+  const modalOpenRef = useRef(modalOpen);
+  const ignoreSelectionUntilRef = useRef<number>(0);
+  const debounceTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
+    autoOpenRef.current = autoOpenOnSelect;
+  }, [autoOpenOnSelect]);
+
+  useEffect(() => {
+    busyRef.current = busy;
+  }, [busy]);
+
+  useEffect(() => {
+    modalOpenRef.current = modalOpen;
+  }, [modalOpen]);
+
+  const showToast = (msg: string) => {
+    setStatusMessage(msg);
+  };
+
+  const inspectSelectionInWord = useCallback(async (): Promise<SelectionInspection> => {
+    if (!window.Word) {
+      return { status: 'no-picture' };
+    }
+
+    return window.Word.run(async (context) => {
+      const selection = context.document.getSelection();
+      selection.inlinePictures.load(['altTextDescription', 'altTextTitle']);
+      await context.sync();
+
+      const items = selection.inlinePictures.items;
+      if (!items || items.length === 0) {
+        return { status: 'no-picture' };
+      }
+
+      for (const pic of items) {
+        const meta =
+          decodeMathAltText(pic.altTextDescription) ??
+          decodeMathAltText(pic.altTextTitle);
+        if (meta) {
+          return { status: 'equation', meta };
+        }
+      }
+
+      return { status: 'non-math-picture' };
+    });
+  }, []);
+
+  useEffect(() => {
+    let activeHandler: (() => void) | null = null;
+    let disposed = false;
+
+    const registerSelectionListener = () => {
+      const office = window.Office;
+      const eventType = office?.EventType?.DocumentSelectionChanged;
+      const doc = office?.context?.document;
+      if (!eventType || !doc?.addHandlerAsync || activeHandler) return;
+
+      const onSelectionChanged = () => {
+        if (disposed) return;
+        if (Date.now() < ignoreSelectionUntilRef.current || busyRef.current) {
+          return;
+        }
+
+        if (debounceTimerRef.current !== null) {
+          window.clearTimeout(debounceTimerRef.current);
+        }
+
+        debounceTimerRef.current = window.setTimeout(async () => {
+          debounceTimerRef.current = null;
+          if (disposed || Date.now() < ignoreSelectionUntilRef.current || busyRef.current) {
+            return;
+          }
+
+          try {
+            const result = await inspectSelectionInWord();
+            if (disposed || Date.now() < ignoreSelectionUntilRef.current) return;
+
+            if (result.status === 'equation') {
+              const { meta } = result;
+              setNumeralSystem(meta.numeralSystem);
+              setFontSizePt(meta.fontSizePt);
+              setLastLatex(meta.latex);
+              setEditingLatex(meta.latex);
+              setIsEditingSelected(true);
+              if (autoOpenRef.current) {
+                setModalOpen(true);
+                setStatusMessage(null);
+              } else {
+                setStatusMessage(
+                  'تم تحديد معادلة عربية — اضغط «تعديل المعادلة المحددة» لتحريرها.',
+                );
+              }
+            } else if (result.status === 'non-math-picture') {
+              if (!modalOpenRef.current) {
+                setStatusMessage(
+                  'الصورة المحددة لا تحتوي على بيانات معادلة من استوديو الرياضيات.',
+                );
+              }
+            }
+          } catch {
+            // Silent ignore on background selection checks
+          }
+        }, 150);
+      };
+
+      activeHandler = onSelectionChanged;
+      doc.addHandlerAsync(eventType, onSelectionChanged, (res) => {
+        if (!disposed && res?.status === 'succeeded') {
+          setListenerActive(true);
+        }
+      });
+    };
+
     const office = window.Office;
     if (office?.onReady) {
       office
         .onReady((info) => {
+          if (disposed) return;
           setOfficeReady(true);
-          setInWordHost(Boolean(window.Word && info?.host));
+          const connected = Boolean(window.Word && info?.host);
+          setInWordHost(connected);
+          if (connected) {
+            registerSelectionListener();
+          }
         })
         .catch(() => {
+          if (disposed) return;
           setOfficeReady(true);
           setInWordHost(false);
         });
@@ -78,11 +232,26 @@ export const WordAddinApp: React.FC = () => {
       setOfficeReady(true);
       setInWordHost(false);
     }
-  }, []);
 
-  const showToast = (msg: string) => {
-    setStatusMessage(msg);
-  };
+    return () => {
+      disposed = true;
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+      }
+      const doc = window.Office?.context?.document;
+      if (activeHandler && doc?.removeHandlerAsync) {
+        try {
+          doc.removeHandlerAsync(
+            window.Office?.EventType?.DocumentSelectionChanged ??
+              'documentSelectionChanged',
+            { handler: activeHandler },
+          );
+        } catch {
+          // Ignore cleanup errors on host unload
+        }
+      }
+    };
+  }, [inspectSelectionInWord]);
 
   const handleReadSelectedEquation = async () => {
     if (!window.Word) {
@@ -92,24 +261,26 @@ export const WordAddinApp: React.FC = () => {
 
     setBusy(true);
     try {
-      const meta = await window.Word.run(async (context) => {
-        const selection = context.document.getSelection();
-        selection.inlinePictures.load(['altTextDescription', 'altTextTitle']);
-        await context.sync();
-        const pic = selection.inlinePictures.items[0];
-        if (!pic) return null;
-        return decodeMathAltText(pic.altTextDescription);
-      });
+      const result = await inspectSelectionInWord();
 
-      if (!meta) {
+      if (result.status === 'non-math-picture') {
         showToast(
-          'حدّد أولاً صورة معادلة عربية مُصدّرة من استوديو الرياضيات ثم اضغط تعديل.',
+          'الصورة المحددة ليست معادلة مُصدّرة من استوديو الرياضيات (Alt Text فارغ أو مختلف).',
         );
         return;
       }
 
+      if (result.status === 'no-picture') {
+        showToast(
+          'لم يتم تحديد صورة معادلة — انقر مباشرة على صورة معادلة عربية مُصدّرة من النسخة الجديدة (تأكد أن نمط الرموز: عربي عند التصدير).',
+        );
+        return;
+      }
+
+      const { meta } = result;
       setNumeralSystem(meta.numeralSystem);
       setFontSizePt(meta.fontSizePt);
+      setLastLatex(meta.latex);
       setEditingLatex(meta.latex);
       setIsEditingSelected(true);
       setModalOpen(true);
@@ -142,6 +313,7 @@ export const WordAddinApp: React.FC = () => {
     }
 
     setBusy(true);
+    ignoreSelectionUntilRef.current = Date.now() + 1200;
     try {
       const rendered = await renderArabicMathToPng(nextLatex, {
         displayMode: false,
@@ -173,6 +345,7 @@ export const WordAddinApp: React.FC = () => {
         await context.sync();
       });
 
+      ignoreSelectionUntilRef.current = Date.now() + 1200;
       showToast(
         isEditingSelected
           ? 'تم تحديث المعادلة داخل مستند Word بنجاح.'
@@ -210,7 +383,9 @@ export const WordAddinApp: React.FC = () => {
               {!officeReady
                 ? 'جاري الاتصال بـ Office...'
                 : inWordHost
-                  ? 'متصل بمستند Word'
+                  ? listenerActive
+                    ? 'متصل بمستند Word • الالتقاط التلقائي مفعّل'
+                    : 'متصل بمستند Word'
                   : 'وضع المعاينة المستقل'}
             </p>
           </div>
@@ -241,6 +416,17 @@ export const WordAddinApp: React.FC = () => {
           <Plus className="h-3.5 w-3.5" />
           <span>إدراج معادلة عربية جديدة</span>
         </button>
+
+        {/* Auto-open toggle */}
+        <label className="flex cursor-pointer items-center gap-2 rounded border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-700">
+          <input
+            type="checkbox"
+            checked={autoOpenOnSelect}
+            onChange={(e) => setAutoOpenOnSelect(e.target.checked)}
+            className="h-3.5 w-3.5 accent-blue-700"
+          />
+          <span>فتح المحرر تلقائياً عند النقر على معادلة</span>
+        </label>
 
         {/* Settings */}
         <div className="space-y-2 rounded border border-slate-200 bg-white p-2.5 text-xs">
